@@ -463,13 +463,14 @@ test('OpenAI completeStream yields reasoning while the response stream remains o
   );
 });
 
-test('OpenAI completeStream emits reasoning through an EOF-terminated stream', async () => {
+test('OpenAI completeStream emits reasoning through a final line without newline', async () => {
   const provider = new OpenAICompatibleProvider();
   const chunks = await collectWithMockedFetch(
     provider,
     [
       'data: {"choices":[{"delta":{"reasoning_content":"think "}}]}\n',
-      'data: {"choices":[{"delta":{"reasoning_content":"more"}}]}',
+      'data: {"choices":[{"delta":{"reasoning_content":"more"}}]}\n',
+      'data: [DONE]',
     ],
     openAiParams(),
   );
@@ -485,7 +486,8 @@ test('OpenAI completeStream preserves reasoning with an empty content delta', as
     provider,
     [
       'data: {"choices":[{"delta":{"content":"","reasoning_content":"thinking"}}]}\n',
-      'data: {"choices":[{"delta":{"reasoning_content":" more"}}]}',
+      'data: {"choices":[{"delta":{"reasoning_content":" more"}}]}\n',
+      'data: [DONE]',
     ],
     openAiParams(),
   );
@@ -500,7 +502,8 @@ test('OpenAI completeStream processes final line without trailing newline', asyn
     async () =>
       responseFromChunks([
         'data: {"choices":[{"delta":{"content":"hel"}}]}\n',
-        'data: {"choices":[{"delta":{"content":"lo"}}]}',
+        'data: {"choices":[{"delta":{"content":"lo"}}]}\n',
+        'data: [DONE]',
       ]),
     async () => {
       const chunks = await collectChunks(new OpenAICompatibleProvider(), OPENAI_TEST_PARAMS);
@@ -597,5 +600,27 @@ test('OpenAI completeStream rejects a reasoning buffer over 1 MiB', async () => 
   await assert.rejects(
     collectWithMockedFetch(provider, chunks, openAiParams()),
     /reasoning stream exceeded the 1 MiB buffer limit/,
+  );
+});
+
+test('OpenAI completeStream rejects a stream that closes without [DONE]', async () => {
+  await assert.rejects(
+    collectWithMockedFetch(
+      new OpenAICompatibleProvider(),
+      ['data: {"choices":[{"delta":{"content":"1. Add login rate limit\\n2. Fix bu"}}]}\n'],
+      openAiParams(),
+    ),
+    /Streaming response ended before completion/,
+  );
+});
+
+test('Anthropic completeStream rejects a stream that closes without message_stop', async () => {
+  await assert.rejects(
+    collectWithMockedFetch(
+      new AnthropicProvider(),
+      ['event: content_block_delta\n', 'data: {"delta":{"text":"Fix bu"}}\n'],
+      anthropicParams,
+    ),
+    /Streaming response ended before completion/,
   );
 });
