@@ -18,6 +18,7 @@ import {
   getCommitDiff,
   getHeadHash,
   rollbackHead,
+  snapshotMergeState,
   type CommitResult,
   type DiffResult,
 } from '../git/diff.js';
@@ -170,20 +171,28 @@ export function commitVerifiedStagedDiff(
     }
 
     const previousHead = getHeadHash(repoPath);
+    const mergeState = snapshotMergeState(repoPath);
     const result = commit(message, body, repoPath, indexSnapshot.path);
-    const newHead = getHeadHash(repoPath);
-    if (!newHead) {
-      throw new Error('Commit succeeded but HEAD could not be resolved.');
-    }
+    let newHead: string | undefined;
+    try {
+      newHead = getHeadHash(repoPath);
+      if (!newHead) {
+        throw new Error('Commit succeeded but HEAD could not be resolved.');
+      }
 
-    const committedDiff = getCommitDiff(newHead, repoPath);
-    if (verifyStagedDiff(analyzedDiff, { diff: committedDiff, hasChanges: true, staged: true }) === undefined) {
-      rollbackHead(newHead, previousHead, repoPath);
-      throw new Error(
-        'Pre-commit hooks changed the staged content; the commit was rolled back. Review the hooks and try again.',
-      );
+      const committedDiff = getCommitDiff(newHead, repoPath);
+      if (verifyStagedDiff(analyzedDiff, { diff: committedDiff, hasChanges: true, staged: true }) === undefined) {
+        throw new Error(
+          'Pre-commit hooks changed the staged content; the commit was rolled back. Review the hooks and try again.',
+        );
+      }
+      return { result, committedDiff };
+    } catch (err) {
+      if (newHead) {
+        rollbackHead(newHead, previousHead, repoPath, mergeState);
+      }
+      throw err;
     }
-    return { result, committedDiff };
   } finally {
     indexSnapshot.cleanup();
   }
