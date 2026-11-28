@@ -9,7 +9,14 @@ import {
   getProviderInfo,
   fetchModels,
 } from '../providers/index.js';
-import { saveConfig, configExists, loadConfig, loadRawConfig } from '../config/store.js';
+import {
+  saveConfig,
+  configExists,
+  loadConfig,
+  loadRawConfig,
+  DEFAULT_HISTORY_SIZE,
+  DEFAULT_MAX_DIFF_SIZE,
+} from '../config/store.js';
 import type { Config } from '../types.js';
 import { getAvailableTemplateVars } from '../llm/prompt.js';
 import { installCommitHooks, uninstallCommitHooks } from '../git/hook.js';
@@ -17,10 +24,6 @@ import type { UninstalledCommitHooks } from '../git/hook.js';
 
 export function normalizeBaseUrl(value: string): string {
   return value.replace(/\/+$/, '');
-}
-
-export function resolveBaseUrl(providerKey: string, existingBaseUrl?: string): string | undefined {
-  return providerKey === CUSTOM_PROVIDER_KEY ? existingBaseUrl : getProviderInfo(providerKey)?.baseUrl;
 }
 
 export function buildApiKeyPrompt(existingKey: string, apiKeyEnv: string) {
@@ -254,26 +257,26 @@ export async function promptModel(
   const modelSpinner = dependencies.spinner();
   modelSpinner.start('Fetching available models...');
 
-  let models: string[];
+  let models: string[] = [];
+  let fallbackReason: string | null = null;
   try {
     models = await fetchModels(
       provider.providerKey,
       provider.providerKey === CUSTOM_PROVIDER_KEY ? provider.baseUrl : undefined,
       apiKey ?? '',
     );
-    if (models.length === 0) {
-      modelSpinner.stop(pc.yellow('No models found automatically.'));
-      const manualModel = await promptModelManually(existingConfig, dependencies.text);
-      if (manualModel === null) return null;
-      models = [manualModel];
-    } else {
-      modelSpinner.stop('Models fetched successfully.');
-    }
+    if (models.length === 0) fallbackReason = 'No models found automatically.';
   } catch {
-    modelSpinner.stop(pc.yellow('Could not fetch models automatically.'));
+    fallbackReason = 'Could not fetch models automatically.';
+  }
+
+  if (fallbackReason) {
+    modelSpinner.stop(pc.yellow(fallbackReason));
     const manualModel = await promptModelManually(existingConfig, dependencies.text);
     if (manualModel === null) return null;
     models = [manualModel];
+  } else {
+    modelSpinner.stop('Models fetched successfully.');
   }
 
   const selectedModel = await dependencies.select({
@@ -289,26 +292,25 @@ interface HistoryLimits {
   maxDiffSize: number;
 }
 
+function validatePositiveInteger(value: string): string | undefined {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 ? undefined : 'Enter a positive integer';
+}
+
 async function promptHistoryLimits(existingConfig: Config | null): Promise<HistoryLimits | null> {
   const historyResult = await text({
     message: 'Number of recent commits to learn from:',
-    placeholder: '50',
-    initialValue: String(existingConfig?.historySize ?? 50),
-    validate: (value) => {
-      const n = Number(value);
-      if (!Number.isInteger(n) || n < 1) return 'Enter a positive integer';
-    },
+    placeholder: String(DEFAULT_HISTORY_SIZE),
+    initialValue: String(existingConfig?.historySize ?? DEFAULT_HISTORY_SIZE),
+    validate: validatePositiveInteger,
   });
   if (isCancel(historyResult)) return null;
 
   const maxDiffResult = await text({
     message: 'Maximum diff size (characters) to send to the LLM:',
-    placeholder: '4000',
-    initialValue: String(existingConfig?.maxDiffSize ?? 4000),
-    validate: (value) => {
-      const n = Number(value);
-      if (!Number.isInteger(n) || n < 1) return 'Enter a positive integer';
-    },
+    placeholder: String(DEFAULT_MAX_DIFF_SIZE),
+    initialValue: String(existingConfig?.maxDiffSize ?? DEFAULT_MAX_DIFF_SIZE),
+    validate: validatePositiveInteger,
   });
   if (isCancel(maxDiffResult)) return null;
   return { historySize: Number(historyResult), maxDiffSize: Number(maxDiffResult) };
