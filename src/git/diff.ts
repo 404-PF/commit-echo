@@ -285,9 +285,6 @@ function getUntrackedDiff(cwd = process.cwd()): string {
   })
     .split('\0')
     .filter(Boolean);
-  if (untrackedEntries.length === 0) {
-    return '';
-  }
 
   const pathspecs = untrackedEntries.filter((entry) => {
     if (!entry.endsWith('/')) {
