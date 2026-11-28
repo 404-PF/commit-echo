@@ -202,7 +202,17 @@ test('completion fish script includes short flag aliases', async () => {
 });
 
 test('completion scripts suggest config set and its keys', async () => {
-  const keys = ['provider', 'model', 'baseUrl', 'apiKey', 'historySize', 'maxDiffSize', 'systemPromptTemplate'];
+  const keys = [
+    'provider',
+    'model',
+    'baseUrl',
+    'apiKey',
+    'historySize',
+    'maxDiffSize',
+    'systemPromptTemplate',
+    'userPromptTemplate',
+    'templatePath',
+  ];
   const { stdout: bashScript } = await runCompletion(['bash']);
   assert.match(bashScript, /config\)[\s\S]*compgen -W "set"/);
   assert.match(bashScript, new RegExp(`compgen -W "${keys.join(' ')}`));

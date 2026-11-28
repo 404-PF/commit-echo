@@ -348,7 +348,7 @@ ${globalArgs}
       # Derive the first non-option argument as the subcommand
       local subcmd=''
       local w
-      for w in \$words[1,-1]; do
+      for w in \$words[2,-1]; do
         case \$w in
           -*) ;;
           *) subcmd=\$w; break ;;
