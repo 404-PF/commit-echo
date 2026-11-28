@@ -3,6 +3,7 @@ import test from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdtempSync,
@@ -22,6 +23,7 @@ import {
   buildHookCommitMessage,
   buildPostCommitHookScript,
   buildPrepareCommitMsgHookScript,
+  getStagedDiffForPrepareHook,
   installCommitHooks,
   installPrepareCommitMsgHook,
   uninstallCommitHooks,
@@ -842,6 +844,42 @@ test('runPrepareCommitMsgHook stores a pending history entry for post-commit', a
     assert.match(pendingEntry, /"diff":"diff --git a\/file b\/file\\n\+hello"/);
     assert.match(pendingEntry, /"model":"mock-model"/);
     assert.match(pendingEntry, /"provider":"mock"/);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test('getStagedDiffForPrepareHook reads the temporary index used by partial commits', async () => {
+  const repoDir = initRepo();
+
+  try {
+    writeFileSync(join(repoDir, 'a.txt'), 'alpha\n', 'utf-8');
+    writeFileSync(join(repoDir, 'b.txt'), 'bravo\n', 'utf-8');
+    git(['add', 'a.txt', 'b.txt'], repoDir);
+
+    const tempIndex = join(repoDir, '.git', 'partial-index');
+    copyFileSync(join(repoDir, '.git', 'index'), tempIndex);
+    execFileSync('git', ['rm', '--cached', '-q', 'b.txt'], {
+      cwd: repoDir,
+      env: { ...process.env, GIT_INDEX_FILE: tempIndex },
+      stdio: 'pipe',
+    });
+
+    const previousIndex = process.env.GIT_INDEX_FILE;
+    try {
+      await withCwdAsync(repoDir, async () => {
+        process.env.GIT_INDEX_FILE = tempIndex;
+        const { diff } = await getStagedDiffForPrepareHook();
+        assert.match(diff, /a\.txt/);
+        assert.doesNotMatch(diff, /b\.txt/);
+      });
+    } finally {
+      if (previousIndex === undefined) {
+        delete process.env.GIT_INDEX_FILE;
+      } else {
+        process.env.GIT_INDEX_FILE = previousIndex;
+      }
+    }
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }

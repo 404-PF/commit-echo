@@ -610,12 +610,16 @@ function buildPendingHookEntry(config: Config, diff: string): string {
   });
 }
 
+export function getStagedDiffForPrepareHook(signal?: AbortSignal): Promise<DiffResult> {
+  return getStagedDiffWithSignal(process.cwd(), process.env.GIT_INDEX_FILE, signal);
+}
+
 export async function runPrepareCommitMsgHook(
   args: PrepareCommitMsgHookArgs,
   deps: PrepareCommitMsgHookDeps = {
     checkGitRepo: checkGitRepoWithSignal,
     loadConfig,
-    getStagedDiff: (signal) => getStagedDiffWithSignal(process.cwd(), undefined, signal),
+    getStagedDiff: getStagedDiffForPrepareHook,
     buildProfile,
     generateSuggestions,
     readMessageFile: async (messageFile) => readFile(messageFile, 'utf-8'),
