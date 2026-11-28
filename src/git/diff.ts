@@ -117,17 +117,29 @@ export function getGitExecutable(): string {
   return gitExecutable;
 }
 
+function toGitRepoCheckError(err: unknown): Error {
+  const nodeErr = err as NodeJS.ErrnoException & { stderr?: string };
+  if (nodeErr.code === 'ENOENT') {
+    return new Error('git is not installed or not found in a supported location');
+  }
+  const stderr = nodeErr.stderr?.trim();
+  return new Error(stderr || 'Not a git repository');
+}
+
+function toDiffResult(diff: string): DiffResult {
+  return {
+    diff,
+    hasChanges: diff.trim().length > 0,
+    staged: true,
+  };
+}
+
 export function checkGitRepo(): void {
   const executable = getGitExecutable();
   try {
     execFileSync(executable, ['rev-parse', '--git-dir'], { encoding: 'utf-8', stdio: 'pipe' });
   } catch (err) {
-    const nodeErr = err as NodeJS.ErrnoException & { stderr?: string };
-    if (nodeErr.code === 'ENOENT') {
-      throw new Error('git is not installed or not found in a supported location');
-    }
-    const stderr = nodeErr.stderr?.trim();
-    throw new Error(stderr || 'Not a git repository');
+    throw toGitRepoCheckError(err);
   }
 }
 
@@ -143,14 +155,17 @@ export async function checkGitRepoWithSignal(signal?: AbortSignal): Promise<void
       throw signal.reason instanceof Error ? signal.reason : new Error('Git repository check was cancelled');
     }
 
-    const nodeErr = err as NodeJS.ErrnoException & { stderr?: string };
-    if (nodeErr.code === 'ENOENT') {
-      throw new Error('git is not installed or not found in a supported location');
-    }
-
-    const stderr = nodeErr.stderr?.trim();
-    throw new Error(stderr || 'Not a git repository');
+    throw toGitRepoCheckError(err);
   }
+}
+
+function stagedDiffOptions(cwd: string, indexFile?: string) {
+  return {
+    cwd,
+    encoding: 'utf-8' as const,
+    env: getGitEnv(indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
+    maxBuffer: GIT_DIFF_MAX_BUFFER,
+  };
 }
 
 export async function getStagedDiffWithSignal(
@@ -160,18 +175,11 @@ export async function getStagedDiffWithSignal(
 ): Promise<DiffResult> {
   try {
     const { stdout } = await execFileAsync(getGitExecutable(), ['diff', '--cached', '--no-color', '--no-ext-diff'], {
-      cwd,
-      encoding: 'utf-8',
-      env: getGitEnv(indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
-      maxBuffer: GIT_DIFF_MAX_BUFFER,
+      ...stagedDiffOptions(cwd, indexFile),
       signal,
     });
 
-    return {
-      diff: stdout,
-      hasChanges: stdout.trim().length > 0,
-      staged: true,
-    };
+    return toDiffResult(stdout);
   } catch (err) {
     if (signal?.aborted) {
       throw signal.reason instanceof Error ? signal.reason : new Error('Git staged diff was cancelled');
@@ -227,21 +235,17 @@ export function hasCommits(): boolean {
 }
 
 export function getStagedDiff(cwd = process.cwd(), indexFile?: string): DiffResult {
-  const diff = execFileSync(getGitExecutable(), ['diff', '--cached', '--no-color', '--no-ext-diff'], {
-    cwd,
-    encoding: 'utf-8',
-    env: getGitEnv(indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
-    maxBuffer: GIT_DIFF_MAX_BUFFER,
-  });
-  return {
-    diff,
-    hasChanges: diff.trim().length > 0,
-    staged: true,
-  };
+  return toDiffResult(
+    execFileSync(
+      getGitExecutable(),
+      ['diff', '--cached', '--no-color', '--no-ext-diff'],
+      stagedDiffOptions(cwd, indexFile),
+    ),
+  );
 }
 
-export function createIndexSnapshot(cwd = process.cwd()): IndexSnapshot {
-  const tempDir = mkdtempSync(join(tmpdir(), 'commit-echo-index-snapshot-'));
+function copyIndexToTempDir(cwd: string, prefix = 'commit-echo-index-'): { tempDir: string; indexFile: string } {
+  const tempDir = mkdtempSync(join(tmpdir(), prefix));
   const indexFile = join(tempDir, 'index');
 
   try {
@@ -253,6 +257,12 @@ export function createIndexSnapshot(cwd = process.cwd()): IndexSnapshot {
     rmSync(tempDir, { recursive: true, force: true });
     throw err;
   }
+
+  return { tempDir, indexFile };
+}
+
+export function createIndexSnapshot(cwd = process.cwd()): IndexSnapshot {
+  const { tempDir, indexFile } = copyIndexToTempDir(cwd, 'commit-echo-index-snapshot-');
 
   return {
     path: indexFile,
@@ -317,15 +327,9 @@ function getUntrackedDiff(cwd = process.cwd()): string {
     return '';
   }
 
-  const tempDir = mkdtempSync(join(tmpdir(), 'commit-echo-index-'));
-  const tempIndex = join(tempDir, 'index');
+  const { tempDir, indexFile: tempIndex } = copyIndexToTempDir(cwd);
 
   try {
-    const indexPath = getGitPath('index', cwd);
-    if (existsSync(indexPath)) {
-      copyFileSync(indexPath, tempIndex);
-    }
-
     const env = getGitEnv({ GIT_INDEX_FILE: tempIndex });
     const addResult = spawnSync(
       getGitExecutable(),
