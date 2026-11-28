@@ -524,6 +524,36 @@ test('commitVerifiedStagedDiff aborts when a staged file was re-staged with diff
   }
 });
 
+test('commitVerifiedStagedDiff restores merge state when rolling back a merge commit', () => {
+  const root = createTempDir();
+  try {
+    const repo = initRepo(root, 'repo');
+    writeFileSync(join(repo, 'a.txt'), 'base\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+    commit('init', undefined, repo);
+    git(['checkout', '-q', '-b', 'feature'], repo);
+    writeFileSync(join(repo, 'a.txt'), 'feature\n', 'utf-8');
+    git(['commit', '-q', '-am', 'feat: feature'], repo);
+    git(['checkout', '-q', '-'], repo);
+    writeFileSync(join(repo, 'a.txt'), 'main\n', 'utf-8');
+    git(['commit', '-q', '-am', 'feat: main'], repo);
+    assert.throws(() => git(['merge', '--no-edit', 'feature'], repo));
+    const before = git(['rev-parse', 'HEAD'], repo).trim();
+    writeFileSync(join(repo, 'a.txt'), 'resolved\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+    const analyzed = getStagedDiff(repo).diff;
+
+    writeFileSync(join(repo, 'c.txt'), 'c\n', 'utf-8');
+    writeFileSync(join(repo, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\ngit add c.txt\n', { mode: 0o755 });
+
+    assert.throws(() => commitVerifiedStagedDiff(repo, analyzed, 'merge: resolve a'), /rolled back/);
+    assert.equal(git(['rev-parse', 'HEAD'], repo).trim(), before);
+    assert.equal(git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], repo).trim().length, 40);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('commitVerifiedStagedDiff commits a staged merge resolution without rolling back', () => {
   const root = createTempDir();
   try {

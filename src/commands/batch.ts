@@ -5,17 +5,11 @@ import pc from 'picocolors';
 import { loadOrPromptConfig } from '../config/store.js';
 import { assertApiKeyAvailable, generateSuggestions } from '../llm/client.js';
 import { buildProfile, appendEntry } from '../history/store.js';
-import {
-  getStagedDiff,
-  hasUnstagedChanges,
-  commit,
-  createIndexSnapshot,
-  getCommitDiff,
-  getHeadHash,
-  rollbackHead,
-} from '../git/diff.js';
+import { getStagedDiff, hasUnstagedChanges } from '../git/diff.js';
 import type { CommitResult } from '../git/diff.js';
-import { showVerboseInfo, verifyStagedDiff } from './suggest.js';
+import { showVerboseInfo, commitVerifiedStagedDiff } from './suggest.js';
+
+export { commitVerifiedStagedDiff };
 import type { Config, Suggestion, TruncationInfo } from '../types.js';
 
 export interface BatchResult {
@@ -64,48 +58,6 @@ export function findGitRepositories(rootDir: string, recursive: boolean): string
 }
 
 /**
- * Commit the staged changes only if they still match the analyzed diff. Pre-commit hooks can
- * modify the index, so the committed content is re-verified and HEAD is rolled back on mismatch.
- */
-export function commitVerifiedStagedDiff(
-  repoPath: string,
-  analyzedDiff: string,
-  message: string,
-  body?: string,
-): { result: CommitResult; committedDiff: string } {
-  const indexSnapshot = createIndexSnapshot(repoPath);
-  try {
-    const verifiedDiff = verifyStagedDiff(analyzedDiff, getStagedDiff(repoPath, indexSnapshot.path));
-    if (verifiedDiff === undefined) {
-      throw new Error(
-        'Staged changes are empty or changed since suggestions were generated. Stage the analyzed changes again and re-run batch.',
-      );
-    }
-
-    const previousHead = getHeadHash(repoPath);
-    const result = commit(message, body, repoPath, indexSnapshot.path);
-    const newHead = getHeadHash(repoPath);
-    if (!newHead) {
-      throw new Error('Commit succeeded but HEAD could not be resolved.');
-    }
-
-    const committed = verifyStagedDiff(analyzedDiff, {
-      diff: getCommitDiff(newHead, repoPath),
-      hasChanges: true,
-      staged: true,
-    });
-    if (committed === undefined) {
-      rollbackHead(newHead, previousHead, repoPath);
-      throw new Error(
-        'Pre-commit hooks changed the staged content; the commit was rolled back. Review the hooks and re-run batch.',
-      );
-    }
-    return { result, committedDiff: verifiedDiff };
-  } finally {
-    indexSnapshot.cleanup();
-  }
-}
-
 /**
  * An empty edited body means the user removed the body, so no body is committed.
  */

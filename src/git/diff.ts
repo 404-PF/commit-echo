@@ -1,5 +1,15 @@
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { accessSync, copyFileSync, existsSync, constants, mkdtempSync, rmSync, statSync } from 'node:fs';
+import {
+  accessSync,
+  copyFileSync,
+  existsSync,
+  constants,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, normalize, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -427,10 +437,32 @@ export function getCommitDiff(hash: string, cwd = process.cwd()): string {
   );
 }
 
-/** Moves HEAD back from `newHash` to `previousHash` (or unborn when undefined), only if it still points at `newHash`. */
-export function rollbackHead(newHash: string, previousHash: string | undefined, cwd = process.cwd()): void {
+const MERGE_STATE_FILES = ['MERGE_HEAD', 'MERGE_MSG', 'MERGE_MODE'];
+
+export type MergeState = { path: string; content: string }[];
+
+/** Captures in-progress merge metadata, which `git commit` clears on success. */
+export function snapshotMergeState(cwd = process.cwd()): MergeState {
+  return MERGE_STATE_FILES.map((name) => getGitPath(name, cwd))
+    .filter((path) => existsSync(path))
+    .map((path) => ({ path, content: readFileSync(path, 'utf-8') }));
+}
+
+/**
+ * Moves HEAD back from `newHash` to `previousHash` (or unborn when undefined), only if it still points at `newHash`,
+ * then restores any merge metadata captured before the commit.
+ */
+export function rollbackHead(
+  newHash: string,
+  previousHash: string | undefined,
+  cwd = process.cwd(),
+  mergeState: MergeState = [],
+): void {
   const args = previousHash ? ['update-ref', 'HEAD', previousHash, newHash] : ['update-ref', '-d', 'HEAD', newHash];
   execFileSync(getGitExecutable(), args, { cwd, encoding: 'utf-8', env: getGitEnv() });
+  for (const { path, content } of mergeState) {
+    writeFileSync(path, content, 'utf-8');
+  }
 }
 
 export function getRepoRoot(): string {
