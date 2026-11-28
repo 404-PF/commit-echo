@@ -407,13 +407,19 @@ export function getHeadHash(cwd = process.cwd()): string | undefined {
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
+/**
+ * Renders the commit's changes the same way `git diff --cached` renders staged changes. Merges are compared
+ * against their first parent, matching the base the staged diff was taken from.
+ */
 export function getCommitDiff(hash: string, cwd = process.cwd()): string {
-  return execFileSync(getGitExecutable(), ['diff-tree', '-p', '-M', '--root', '--no-commit-id', '-r', hash], {
-    cwd,
-    encoding: 'utf-8',
-    env: getGitEnv(),
-    maxBuffer: GIT_DIFF_MAX_BUFFER,
-  });
+  const options = { cwd, encoding: 'utf-8' as const, env: getGitEnv(), maxBuffer: GIT_DIFF_MAX_BUFFER };
+  const [, firstParent] = execFileSync(getGitExecutable(), ['rev-list', '--parents', '-n', '1', hash], options)
+    .trim()
+    .split(' ');
+  if (firstParent) {
+    return execFileSync(getGitExecutable(), ['diff', firstParent, hash], options);
+  }
+  return execFileSync(getGitExecutable(), ['show', '--format=', '--root', '-p', hash], options);
 }
 
 /** Moves HEAD back from `newHash` to `previousHash` (or unborn when undefined), only if it still points at `newHash`. */
