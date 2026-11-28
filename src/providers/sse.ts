@@ -90,8 +90,7 @@ export async function* streamSseResponse(
       }
 
       if (done) {
-        completed = true;
-        break;
+        throw new Error('Streaming response ended before completion');
       }
     }
   } finally {
