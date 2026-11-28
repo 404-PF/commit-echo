@@ -98,13 +98,13 @@ export class CohereProvider implements Provider {
       models?: { name?: string; id?: string }[];
     }>(response, controller, 'Cohere model response');
 
-    if (data.models && Array.isArray(data.models)) {
-      return data.models
-        .map((m) => m.name ?? m.id ?? '')
-        .filter(Boolean)
-        .sort();
+    if (!Array.isArray(data.models)) {
+      throw new Error('Cohere model response did not include a models array.');
     }
 
-    return ['command-r-plus', 'command-r', 'command-xlarge', 'command-large'];
+    return data.models
+      .map((m) => m.name ?? m.id ?? '')
+      .filter(Boolean)
+      .sort();
   }
 }

@@ -276,6 +276,24 @@ test('CohereProvider fetchModels returns an empty list for a successful empty ca
   assert.deepEqual(await provider.fetchModels('https://cohere.example.com', 'test-key'), []);
 });
 
+test('CohereProvider fetchModels rejects HTTP 200 responses without a models array', async (t) => {
+  const provider = new CohereProvider();
+
+  mockFetch(
+    t,
+    async () =>
+      new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+  );
+
+  await assert.rejects(
+    provider.fetchModels('https://cohere.example.com', 'test-key'),
+    /did not include a models array/,
+  );
+});
+
 test('CohereProvider complete rejects empty text responses', async (t) => {
   const provider = new CohereProvider();
 
