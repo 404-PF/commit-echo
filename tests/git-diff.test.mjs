@@ -318,6 +318,28 @@ test("getUnstagedDiff includes an untracked embedded git repository", () => {
   }
 });
 
+test("getUnstagedDiff skips an uncommitted embedded repo without dropping other untracked files", () => {
+  const repoDir = initRepo();
+
+  try {
+    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
+    const nestedRepoDir = join(repoDir, "nested");
+    mkdirSync(nestedRepoDir);
+    git(["init"], nestedRepoDir);
+    writeFileSync(join(repoDir, "plain.txt"), "plain content\n", "utf-8");
+
+    withCwd(repoDir, () => {
+      const result = getUnstagedDiff();
+
+      assert.equal(result.hasChanges, true);
+      assert.ok(result.diff.includes("plain.txt"));
+      assert.ok(!result.diff.includes("new file mode 160000"));
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test("getUnstagedDiff handles diffs larger than the default execSync buffer", () => {
   const repoDir = initRepo();
 
