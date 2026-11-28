@@ -394,6 +394,37 @@ export function commit(message: string, body?: string, cwd = process.cwd(), inde
   return parseCommitOutput(result.stdout);
 }
 
+export function getHeadHash(cwd = process.cwd()): string | undefined {
+  const result = spawnSync(getGitExecutable(), ['rev-parse', '-q', '--verify', 'HEAD'], {
+    cwd,
+    encoding: 'utf-8',
+    env: getGitEnv(),
+  });
+  if (result.error) throw result.error;
+  return result.status === 0 ? result.stdout.trim() : undefined;
+}
+
+/**
+ * Renders the commit's changes the same way `git diff --cached` renders staged changes. Merges are compared
+ * against their first parent, matching the base the staged diff was taken from.
+ */
+export function getCommitDiff(hash: string, cwd = process.cwd()): string {
+  const options = { cwd, encoding: 'utf-8' as const, env: getGitEnv(), maxBuffer: GIT_DIFF_MAX_BUFFER };
+  const [, firstParent] = execFileSync(getGitExecutable(), ['rev-list', '--parents', '-n', '1', hash], options)
+    .trim()
+    .split(' ');
+  if (firstParent) {
+    return execFileSync(getGitExecutable(), ['diff', firstParent, hash], options);
+  }
+  return execFileSync(getGitExecutable(), ['show', '--format=', '--root', '-p', hash], options);
+}
+
+/** Moves HEAD back from `newHash` to `previousHash` (or unborn when undefined), only if it still points at `newHash`. */
+export function rollbackHead(newHash: string, previousHash: string | undefined, cwd = process.cwd()): void {
+  const args = previousHash ? ['update-ref', 'HEAD', previousHash, newHash] : ['update-ref', '-d', 'HEAD', newHash];
+  execFileSync(getGitExecutable(), args, { cwd, encoding: 'utf-8', env: getGitEnv() });
+}
+
 export function getRepoRoot(): string {
   return normalize(execFileSync(getGitExecutable(), ['rev-parse', '--show-toplevel'], { encoding: 'utf-8' }).trim());
 }
