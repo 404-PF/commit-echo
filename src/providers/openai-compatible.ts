@@ -1,10 +1,9 @@
 import type { ChatParams, ChatResult, Provider, ProviderStreamChunk } from '../types.js';
 import {
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-  ProviderResponseTimeoutError,
   fetchWithTimeout,
+  readErrorBodyWithTimeout,
   readResponseJsonWithTimeout,
-  readResponseTextWithTimeout,
 } from './request.js';
 import { parseOpenAiSseLine, streamSseResponse, SSE_STREAM_END } from './sse.js';
 
@@ -57,14 +56,7 @@ export class OpenAICompatibleProvider implements Provider {
     );
 
     if (!response.ok) {
-      let errorBody = '';
-      try {
-        errorBody = await readResponseTextWithTimeout(response, controller, 'OpenAI-compatible API response');
-      } catch (error) {
-        if (error instanceof ProviderResponseTimeoutError) {
-          throw error;
-        }
-      }
+      const errorBody = await readErrorBodyWithTimeout(response, controller, 'OpenAI-compatible API response');
       throw new Error(`OpenAI-compatible API error (${response.status}): ${errorBody || response.statusText}`);
     }
 
@@ -112,14 +104,7 @@ export class OpenAICompatibleProvider implements Provider {
     );
 
     if (!response.ok) {
-      let errorBody = '';
-      try {
-        errorBody = await readResponseTextWithTimeout(response, controller, 'OpenAI-compatible streaming response');
-      } catch (error) {
-        if (error instanceof ProviderResponseTimeoutError) {
-          throw error;
-        }
-      }
+      const errorBody = await readErrorBodyWithTimeout(response, controller, 'OpenAI-compatible streaming response');
       throw new Error(`OpenAI-compatible API error (${response.status}): ${errorBody || response.statusText}`);
     }
 

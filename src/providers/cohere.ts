@@ -1,10 +1,9 @@
 import type { ChatParams, ChatResult, Provider } from '../types.js';
 import {
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-  ProviderResponseTimeoutError,
   fetchWithTimeout,
+  readErrorBodyWithTimeout,
   readResponseJsonWithTimeout,
-  readResponseTextWithTimeout,
 } from './request.js';
 
 export class CohereProvider implements Provider {
@@ -54,14 +53,7 @@ export class CohereProvider implements Provider {
     );
 
     if (!response.ok) {
-      let errorBody = '';
-      try {
-        errorBody = await readResponseTextWithTimeout(response, controller, 'Cohere API response');
-      } catch (error) {
-        if (error instanceof ProviderResponseTimeoutError) {
-          throw error;
-        }
-      }
+      const errorBody = await readErrorBodyWithTimeout(response, controller, 'Cohere API response');
       throw new Error(`Cohere API error (${response.status}): ${errorBody || response.statusText}`);
     }
 

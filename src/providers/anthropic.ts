@@ -1,10 +1,9 @@
 import type { ChatParams, ChatResult, Provider, ProviderStreamChunk } from '../types.js';
 import {
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-  ProviderResponseTimeoutError,
   fetchWithTimeout,
+  readErrorBodyWithTimeout,
   readResponseJsonWithTimeout,
-  readResponseTextWithTimeout,
 } from './request.js';
 import { parseAnthropicSseLine, streamSseResponse } from './sse.js';
 
@@ -62,14 +61,7 @@ export class AnthropicProvider implements Provider {
     );
 
     if (!response.ok) {
-      let errorBody = '';
-      try {
-        errorBody = await readResponseTextWithTimeout(response, controller, 'Anthropic API response');
-      } catch (error) {
-        if (error instanceof ProviderResponseTimeoutError) {
-          throw error;
-        }
-      }
+      const errorBody = await readErrorBodyWithTimeout(response, controller, 'Anthropic API response');
       throw new Error(`Anthropic API error (${response.status}): ${errorBody || response.statusText}`);
     }
 
@@ -115,14 +107,7 @@ export class AnthropicProvider implements Provider {
     );
 
     if (!response.ok) {
-      let errorBody = '';
-      try {
-        errorBody = await readResponseTextWithTimeout(response, controller, 'Anthropic streaming response');
-      } catch (error) {
-        if (error instanceof ProviderResponseTimeoutError) {
-          throw error;
-        }
-      }
+      const errorBody = await readErrorBodyWithTimeout(response, controller, 'Anthropic streaming response');
       throw new Error(`Anthropic API error (${response.status}): ${errorBody || response.statusText}`);
     }
 

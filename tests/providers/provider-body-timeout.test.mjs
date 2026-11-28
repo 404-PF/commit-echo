@@ -9,8 +9,43 @@ import { DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS } from '../../dist/providers/reques
 const originalFetch = globalThis.fetch;
 const originalSetTimeout = globalThis.setTimeout;
 
+const OPENAI = {
+  name: 'OpenAI-compatible',
+  create: () => new OpenAICompatibleProvider(),
+  model: 'gpt-test',
+  baseUrl: 'https://openai.example.com/v1',
+  responseLabel: 'OpenAI-compatible API response',
+  modelsLabel: 'OpenAI-compatible model response',
+  streamLabel: 'OpenAI-compatible streaming response',
+};
+const ANTHROPIC = {
+  name: 'Anthropic',
+  create: () => new AnthropicProvider(),
+  model: 'claude-test',
+  baseUrl: 'https://anthropic.example.com',
+  responseLabel: 'Anthropic API response',
+  streamLabel: 'Anthropic streaming response',
+};
+const COHERE = {
+  name: 'Cohere',
+  create: () => new CohereProvider(),
+  model: 'command-r',
+  baseUrl: 'https://cohere.example.com',
+  responseLabel: 'Cohere API response',
+  modelsLabel: 'Cohere model response',
+};
+
 function timeoutPattern(label) {
   return new RegExp(`${label} timed out after ${DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS}ms`);
+}
+
+function chatParams(provider) {
+  return {
+    model: provider.model,
+    baseUrl: provider.baseUrl,
+    apiKey: 'test-key',
+    messages: [{ role: 'user', content: 'hello' }],
+  };
 }
 
 function setupStalledResponse(t, status = 200) {
@@ -45,208 +80,53 @@ function setupStalledResponse(t, status = 200) {
   return () => ({ cancelled, aborted });
 }
 
-async function assertBodyTimeout(t, promise, pattern) {
+async function assertBodyTimeout(t, promise, label) {
   await new Promise((resolve) => originalSetTimeout(resolve, 0));
   t.mock.timers.tick(DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS);
-  await assert.rejects(promise, pattern);
+  await assert.rejects(promise, timeoutPattern(label));
 }
 
-test('OpenAI-compatible complete times out when the JSON body stalls after headers arrive', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = setupStalledResponse(t);
-  const provider = new OpenAICompatibleProvider();
+async function drain(iterable) {
+  for await (const _chunk of iterable) {
+    // The error is expected before any chunk.
+  }
+}
 
-  const pending = provider.complete({
-    model: 'gpt-test',
-    baseUrl: 'https://openai.example.com/v1',
-    apiKey: 'test-key',
-    messages: [{ role: 'user', content: 'hello' }],
+for (const provider of [OPENAI, ANTHROPIC, COHERE]) {
+  for (const status of [200, 500]) {
+    const scenario = status === 200 ? 'when the JSON body stalls after headers arrive' : 'preserves response-body timeout errors';
+    test(`${provider.name} complete times out ${scenario}`, async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const state = setupStalledResponse(t, status);
+
+      const pending = provider.create().complete(chatParams(provider));
+
+      await assertBodyTimeout(t, pending, provider.responseLabel);
+      assert.deepEqual(state(), { cancelled: true, aborted: true });
+    });
+  }
+}
+
+for (const provider of [OPENAI, COHERE]) {
+  test(`${provider.name} fetchModels times out when the JSON body stalls after headers arrive`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const state = setupStalledResponse(t);
+
+    const pending = provider.create().fetchModels(provider.baseUrl, 'test-key');
+
+    await assertBodyTimeout(t, pending, provider.modelsLabel);
+    assert.deepEqual(state(), { cancelled: true, aborted: true });
   });
+}
 
-  await assertBodyTimeout(
-    t,
-    pending,
-    timeoutPattern('OpenAI-compatible API response'),
-  );
+for (const provider of [OPENAI, ANTHROPIC]) {
+  test(`${provider.name} streaming times out when an error body stalls after headers arrive`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const state = setupStalledResponse(t, 500);
 
-  assert.deepEqual(state(), { cancelled: true, aborted: true });
-});
+    const pending = drain(provider.create().completeStream(chatParams(provider)));
 
-test('OpenAI-compatible complete preserves response-body timeout errors', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = setupStalledResponse(t, 500);
-  const provider = new OpenAICompatibleProvider();
-
-  const pending = provider.complete({
-    model: 'gpt-test',
-    baseUrl: 'https://openai.example.com/v1',
-    apiKey: 'test-key',
-    messages: [{ role: 'user', content: 'hello' }],
+    await assertBodyTimeout(t, pending, provider.streamLabel);
+    assert.deepEqual(state(), { cancelled: true, aborted: true });
   });
-
-  await assertBodyTimeout(
-    t,
-    pending,
-    timeoutPattern('OpenAI-compatible API response'),
-  );
-
-  assert.deepEqual(state(), { cancelled: true, aborted: true });
-});
-
-test('OpenAI-compatible fetchModels times out when the JSON body stalls after headers arrive', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = setupStalledResponse(t);
-  const provider = new OpenAICompatibleProvider();
-
-  const pending = provider.fetchModels('https://openai.example.com/v1', 'test-key');
-
-  await assertBodyTimeout(
-    t,
-    pending,
-    timeoutPattern('OpenAI-compatible model response'),
-  );
-
-  assert.deepEqual(state(), { cancelled: true, aborted: true });
-});
-
-test('Anthropic complete times out when the JSON body stalls after headers arrive', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = setupStalledResponse(t);
-  const provider = new AnthropicProvider();
-
-  const pending = provider.complete({
-    model: 'claude-test',
-    baseUrl: 'https://anthropic.example.com',
-    apiKey: 'test-key',
-    messages: [{ role: 'user', content: 'hello' }],
-  });
-
-  await assertBodyTimeout(
-    t,
-    pending,
-    timeoutPattern('Anthropic API response'),
-  );
-
-  assert.deepEqual(state(), { cancelled: true, aborted: true });
-});
-
-test('Anthropic complete preserves response-body timeout errors', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = setupStalledResponse(t, 500);
-  const provider = new AnthropicProvider();
-
-  const pending = provider.complete({
-    model: 'claude-test',
-    baseUrl: 'https://anthropic.example.com',
-    apiKey: 'test-key',
-    messages: [{ role: 'user', content: 'hello' }],
-  });
-
-  await assertBodyTimeout(
-    t,
-    pending,
-    timeoutPattern('Anthropic API response'),
-  );
-
-  assert.deepEqual(state(), { cancelled: true, aborted: true });
-});
-
-test('Cohere complete times out when the JSON body stalls after headers arrive', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = setupStalledResponse(t);
-  const provider = new CohereProvider();
-
-  const pending = provider.complete({
-    model: 'command-r',
-    baseUrl: 'https://cohere.example.com',
-    apiKey: 'test-key',
-    messages: [{ role: 'user', content: 'hello' }],
-  });
-
-  await assertBodyTimeout(
-    t,
-    pending,
-    timeoutPattern('Cohere API response'),
-  );
-
-  assert.deepEqual(state(), { cancelled: true, aborted: true });
-});
-
-test('Cohere complete preserves response-body timeout errors', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = setupStalledResponse(t, 500);
-  const provider = new CohereProvider();
-
-  const pending = provider.complete({
-    model: 'command-r',
-    baseUrl: 'https://cohere.example.com',
-    apiKey: 'test-key',
-    messages: [{ role: 'user', content: 'hello' }],
-  });
-
-  await assertBodyTimeout(
-    t,
-    pending,
-    timeoutPattern('Cohere API response'),
-  );
-
-  assert.deepEqual(state(), { cancelled: true, aborted: true });
-});
-
-test('Cohere fetchModels times out when the JSON body stalls after headers arrive', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = setupStalledResponse(t);
-  const provider = new CohereProvider();
-
-  const pending = provider.fetchModels('https://cohere.example.com', 'test-key');
-
-  await assertBodyTimeout(
-    t,
-    pending,
-    timeoutPattern('Cohere model response'),
-  );
-
-  assert.deepEqual(state(), { cancelled: true, aborted: true });
-});
-
-test('OpenAI-compatible streaming times out when an error body stalls after headers arrive', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = setupStalledResponse(t, 500);
-  const provider = new OpenAICompatibleProvider();
-
-  const pending = (async () => {
-    for await (const _chunk of provider.completeStream({
-      model: 'gpt-test',
-      baseUrl: 'https://openai.example.com/v1',
-      apiKey: 'test-key',
-      messages: [{ role: 'user', content: 'hello' }],
-    })) {
-      // Drain the stream; the error is expected before any chunk.
-    }
-  })();
-
-  await assertBodyTimeout(t, pending, timeoutPattern('OpenAI-compatible streaming response'));
-
-  assert.deepEqual(state(), { cancelled: true, aborted: true });
-});
-
-test('Anthropic streaming times out when an error body stalls after headers arrive', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const state = setupStalledResponse(t, 500);
-  const provider = new AnthropicProvider();
-
-  const pending = (async () => {
-    for await (const _chunk of provider.completeStream({
-      model: 'claude-test',
-      baseUrl: 'https://anthropic.example.com',
-      apiKey: 'test-key',
-      messages: [{ role: 'user', content: 'hello' }],
-    })) {
-      // Drain the stream; the error is expected before any chunk.
-    }
-  })();
-
-  await assertBodyTimeout(t, pending, timeoutPattern('Anthropic streaming response'));
-
-  assert.deepEqual(state(), { cancelled: true, aborted: true });
-});
+}
