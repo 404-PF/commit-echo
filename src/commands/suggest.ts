@@ -95,6 +95,13 @@ export function formatDryRunOutput(
   ].join('\n');
 }
 
+function printSelectedSuggestion(suggestion: Suggestion): void {
+  console.log(`\n  ${pc.green('Selected:')} ${pc.bold(suggestion.message)}`);
+  if (suggestion.body) {
+    console.log(`  ${pc.dim(suggestion.body)}`);
+  }
+}
+
 async function displaySuggestions(suggestions: Suggestion[]): Promise<void> {
   for (const s of suggestions) {
     const full = s.body ? `${s.message}\n  ${pc.dim(s.body)}` : s.message;
@@ -465,10 +472,7 @@ export async function suggestCommand(
         }
         return acceptAndCommit(first, config, diffResult.diff, true, prompts);
       } else {
-        console.log(`\n  ${pc.green('Selected:')} ${pc.bold(first.message)}`);
-        if (first.body) {
-          console.log(`  ${pc.dim(first.body)}`);
-        }
+        printSelectedSuggestion(first);
       }
       return true;
     }
@@ -516,10 +520,7 @@ export async function suggestCommand(
       if (shouldCommit) {
         return acceptAndCommit(selected, config, diffResult.diff, false, prompts);
       } else {
-        console.log(`\n  ${pc.green('Selected:')} ${pc.bold(selected.message)}`);
-        if (selected.body) {
-          console.log(`  ${pc.dim(selected.body)}`);
-        }
+        printSelectedSuggestion(selected);
       }
       break;
     } catch (err) {
@@ -539,10 +540,7 @@ async function acceptAndCommit(
   auto = false,
   prompts: SuggestPromptAdapter = defaultPrompts,
 ): Promise<boolean> {
-  console.log(`\n  ${pc.green('Selected:')} ${pc.bold(selected.message)}`);
-  if (selected.body) {
-    console.log(`  ${pc.dim(selected.body)}`);
-  }
+  printSelectedSuggestion(selected);
 
   if (auto) {
     return commitWithVerifiedIndexSnapshot(selected, config, diff);
