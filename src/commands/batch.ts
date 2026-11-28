@@ -6,6 +6,7 @@ import { loadOrPromptConfig } from '../config/store.js';
 import { assertApiKeyAvailable, generateSuggestions } from '../llm/client.js';
 import { buildProfile, appendEntry } from '../history/store.js';
 import { getStagedDiff, hasUnstagedChanges } from '../git/diff.js';
+import type { CommitResult } from '../git/diff.js';
 import { showVerboseInfo, commitVerifiedStagedDiff } from './suggest.js';
 
 export { commitVerifiedStagedDiff };
