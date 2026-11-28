@@ -161,6 +161,21 @@ export async function readResponseTextWithTimeout(
   }
 }
 
+export async function readErrorBodyWithTimeout(
+  response: Response,
+  controller: AbortController,
+  label: string,
+): Promise<string> {
+  try {
+    return await readResponseTextWithTimeout(response, controller, label);
+  } catch (error) {
+    if (error instanceof ProviderResponseTimeoutError) {
+      throw error;
+    }
+    return '';
+  }
+}
+
 export async function readResponseJsonWithTimeout<T>(
   response: Response,
   controller: AbortController,
