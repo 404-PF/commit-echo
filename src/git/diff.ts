@@ -149,7 +149,7 @@ export async function getStagedDiffWithSignal(
   signal?: AbortSignal,
 ): Promise<DiffResult> {
   try {
-    const { stdout } = await execFileAsync(getGitExecutable(), ['diff', '--cached'], {
+    const { stdout } = await execFileAsync(getGitExecutable(), ['diff', '--cached', '--no-color', '--no-ext-diff'], {
       cwd,
       encoding: 'utf-8',
       env: getGitEnv(indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
@@ -217,7 +217,7 @@ export function hasCommits(): boolean {
 }
 
 export function getStagedDiff(cwd = process.cwd(), indexFile?: string): DiffResult {
-  const diff = execFileSync(getGitExecutable(), ['diff', '--cached'], {
+  const diff = execFileSync(getGitExecutable(), ['diff', '--cached', '--no-color', '--no-ext-diff'], {
     cwd,
     encoding: 'utf-8',
     env: getGitEnv(indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
@@ -335,12 +335,16 @@ function getUntrackedDiff(cwd = process.cwd()): string {
       throw new Error(detail || `git add --intent-to-add exited with code ${addResult.status}`);
     }
 
-    return execFileSync(getGitExecutable(), ['--literal-pathspecs', 'diff', '--', ...pathspecs], {
-      cwd,
-      encoding: 'utf-8',
-      env,
-      maxBuffer: GIT_DIFF_MAX_BUFFER,
-    });
+    return execFileSync(
+      getGitExecutable(),
+      ['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--', ...pathspecs],
+      {
+        cwd,
+        encoding: 'utf-8',
+        env,
+        maxBuffer: GIT_DIFF_MAX_BUFFER,
+      },
+    );
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
@@ -348,7 +352,7 @@ function getUntrackedDiff(cwd = process.cwd()): string {
 
 export function getUnstagedDiff(cwd = process.cwd()): DiffResult {
   const untrackedAwareDiff = getUntrackedDiff(cwd);
-  const trackedDiff = execFileSync(getGitExecutable(), ['diff'], {
+  const trackedDiff = execFileSync(getGitExecutable(), ['diff', '--no-color', '--no-ext-diff'], {
     cwd,
     encoding: 'utf-8',
     env: getGitEnv(),
@@ -414,9 +418,13 @@ export function getCommitDiff(hash: string, cwd = process.cwd()): string {
     .trim()
     .split(' ');
   if (firstParent) {
-    return execFileSync(getGitExecutable(), ['diff', firstParent, hash], options);
+    return execFileSync(getGitExecutable(), ['diff', '--no-color', '--no-ext-diff', firstParent, hash], options);
   }
-  return execFileSync(getGitExecutable(), ['show', '--format=', '--root', '-p', hash], options);
+  return execFileSync(
+    getGitExecutable(),
+    ['show', '--no-color', '--no-ext-diff', '--format=', '--root', '-p', hash],
+    options,
+  );
 }
 
 /** Moves HEAD back from `newHash` to `previousHash` (or unborn when undefined), only if it still points at `newHash`. */
