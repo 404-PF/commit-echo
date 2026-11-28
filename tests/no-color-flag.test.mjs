@@ -20,7 +20,7 @@ function run(homeDir, args) {
       NO_COLOR: '',
       XDG_CONFIG_HOME: join(homeDir, '.config'),
     },
-  }).catch((error) => error);
+  });
 }
 
 const commands = [
