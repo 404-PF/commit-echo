@@ -586,3 +586,21 @@ test("getLastCommitMessage returns empty string when there are no commits or in 
     rmSync(nonGitDir, { recursive: true, force: true });
   }
 });
+
+test("getGitExecutable ignores empty and relative PATH entries", { skip: process.platform === "win32" }, () => {
+  const cwdDir = createTempDir();
+  try {
+    writeFileSync(join(cwdDir, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const modulePath = new URL("../dist/git/diff.js", import.meta.url).href;
+    const script = `import(${JSON.stringify(modulePath)}).then((m) => console.log(m.getGitExecutable()))`;
+    const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      cwd: cwdDir,
+      encoding: "utf-8",
+      env: { ...process.env, PATH: `:.:${process.env.PATH ?? "/usr/bin:/bin"}` },
+    }).trim();
+    assert.notEqual(output, join(cwdDir, "git"));
+    assert.ok(output.endsWith("/git"));
+  } finally {
+    rmSync(cwdDir, { recursive: true, force: true });
+  }
+});
