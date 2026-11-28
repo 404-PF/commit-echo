@@ -210,41 +210,54 @@ export function buildPostCommitHookScript(cliPath: string, backupPath?: string):
   return buildHookScript(POST_COMMIT_HOOK_NAME, cliPath, backupPath);
 }
 
+async function stageCopyOfPath(
+  source: string,
+  stats: Awaited<ReturnType<typeof lstat>>,
+  stagedPath: string,
+): Promise<void> {
+  if (stats.isSymbolicLink()) {
+    await symlink(await readlink(source, 'utf8'), stagedPath, 'file');
+  } else {
+    await copyFile(source, stagedPath);
+    await chmod(stagedPath, Number(stats.mode) & 0o7777);
+  }
+}
+
+async function withStagedPath(
+  targetPath: string,
+  tempTag: string,
+  write: (stagedPath: string) => Promise<void>,
+  commit: (stagedPath: string) => Promise<void>,
+): Promise<void> {
+  const stagedPath = `${targetPath}.tmp-${tempTag}${randomUUID()}`;
+  try {
+    await write(stagedPath);
+    await commit(stagedPath);
+  } finally {
+    await rm(stagedPath, { force: true }).catch(() => {});
+  }
+}
+
 async function backupHook(
   hookPath: string,
   backupPath: string,
   hookStats: Awaited<ReturnType<typeof lstat>>,
 ): Promise<void> {
-  const stagedPath = `${backupPath}.tmp-${randomUUID()}`;
-
-  if (hookStats.isSymbolicLink()) {
-    try {
-      await symlink(await readlink(hookPath, 'utf8'), stagedPath, 'file');
-      await rename(stagedPath, backupPath);
-    } catch (error) {
-      await rm(stagedPath, { force: true }).catch(() => {});
-      throw error;
-    }
-  } else {
-    try {
-      await copyFile(hookPath, stagedPath);
-      await chmod(stagedPath, Number(hookStats.mode) & 0o7777);
-      await rename(stagedPath, backupPath);
-    } catch (error) {
-      await rm(stagedPath, { force: true }).catch(() => {});
-      throw error;
-    }
-  }
+  await withStagedPath(
+    backupPath,
+    '',
+    (stagedPath) => stageCopyOfPath(hookPath, hookStats, stagedPath),
+    (stagedPath) => rename(stagedPath, backupPath),
+  );
 }
 
 async function writeBackupOwner(ownerPath: string): Promise<void> {
-  const stagedPath = `${ownerPath}.tmp-${randomUUID()}`;
-  try {
-    await writeFile(stagedPath, `${BACKUP_OWNER_MARKER}\n`, 'utf-8');
-    await rename(stagedPath, ownerPath);
-  } finally {
-    await rm(stagedPath, { force: true }).catch(() => {});
-  }
+  await withStagedPath(
+    ownerPath,
+    '',
+    (stagedPath) => writeFile(stagedPath, `${BACKUP_OWNER_MARKER}\n`, 'utf-8'),
+    (stagedPath) => rename(stagedPath, ownerPath),
+  );
 }
 
 async function replacePreparedPath(preparedPath: string, targetPath: string): Promise<void> {
@@ -280,21 +293,12 @@ async function restoreHookBackup(
     throw new Error(`Refusing to restore non-regular hook backup at ${backupPath}`);
   }
 
-  const stagedPath = `${hookPath}.tmp-restore-${randomUUID()}`;
-
-  try {
-    if (backupStats.isSymbolicLink()) {
-      await symlink(await readlink(backupPath, 'utf8'), stagedPath, 'file');
-    } else {
-      await copyFile(backupPath, stagedPath);
-      await chmod(stagedPath, Number(backupStats.mode) & 0o7777);
-    }
-
-    await replacePreparedPath(stagedPath, hookPath);
-  } catch (error) {
-    await rm(stagedPath, { force: true }).catch(() => {});
-    throw error;
-  }
+  await withStagedPath(
+    hookPath,
+    'restore-',
+    (stagedPath) => stageCopyOfPath(backupPath, backupStats, stagedPath),
+    (stagedPath) => replacePreparedPath(stagedPath, hookPath),
+  );
 
   await rm(backupPath, { force: true });
   if (ownerPath) {
@@ -327,18 +331,19 @@ async function restoreSnapshot(path: string, snapshot: PathSnapshot): Promise<vo
     return;
   }
 
-  const stagedPath = `${path}.tmp-rollback-${randomUUID()}`;
-  try {
-    if (snapshot.kind === 'symlink') {
-      await symlink(snapshot.target, stagedPath, 'file');
-    } else {
-      await writeFile(stagedPath, snapshot.content);
-      await chmod(stagedPath, snapshot.mode);
-    }
-    await replacePreparedPath(stagedPath, path);
-  } finally {
-    await rm(stagedPath, { force: true }).catch(() => {});
-  }
+  await withStagedPath(
+    path,
+    'rollback-',
+    async (stagedPath) => {
+      if (snapshot.kind === 'symlink') {
+        await symlink(snapshot.target, stagedPath, 'file');
+      } else {
+        await writeFile(stagedPath, snapshot.content);
+        await chmod(stagedPath, snapshot.mode);
+      }
+    },
+    (stagedPath) => replacePreparedPath(stagedPath, path),
+  );
 }
 
 interface InstalledHookChange {
@@ -425,14 +430,15 @@ async function installManagedHook(hookName: string, cliPath: string): Promise<In
 
     const effectiveBackupStats = await lstatIfExists(state.backupPath);
     const script = buildHookScript(hookName, cliPath, effectiveBackupStats ? state.backupPath : undefined);
-    const stagedPath = `${state.hookPath}.tmp-install-${randomUUID()}`;
-    try {
-      await writeFile(stagedPath, `${script}\n`, 'utf-8');
-      await chmod(stagedPath, 0o755);
-      await replacePreparedPath(stagedPath, state.hookPath);
-    } finally {
-      await rm(stagedPath, { force: true }).catch(() => {});
-    }
+    await withStagedPath(
+      state.hookPath,
+      'install-',
+      async (stagedPath) => {
+        await writeFile(stagedPath, `${script}\n`, 'utf-8');
+        await chmod(stagedPath, 0o755);
+      },
+      (stagedPath) => replacePreparedPath(stagedPath, state.hookPath),
+    );
   } catch (error) {
     await restoreSnapshot(state.ownerPath, state.ownerSnapshot).catch(() => {});
     await restoreSnapshot(state.backupPath, state.backupSnapshot).catch(() => {});
