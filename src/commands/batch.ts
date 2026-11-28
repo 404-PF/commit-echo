@@ -116,6 +116,49 @@ function displaySuggestions(suggestions: Suggestion[]): void {
   }
 }
 
+function describeGitError(err: unknown): string {
+  const error = err as { stderr?: Buffer | string };
+  return error.stderr ? String(error.stderr).trim() : err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * Commit the verified staged diff, record it in history, and print the result.
+ * Returns the failure message if the commit itself failed (already printed).
+ */
+async function commitAndRecord(
+  repoPath: string,
+  diff: string,
+  message: string,
+  body: string | undefined,
+  config: Config,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  let commitResult: CommitResult;
+  let committedDiff: string;
+  try {
+    ({ result: commitResult, committedDiff } = commitVerifiedStagedDiff(repoPath, diff, message, body));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.log(`    ${pc.red(`✖ Commit failed: ${msg}`)}`);
+    return { ok: false, message: msg };
+  }
+
+  try {
+    await appendEntry({
+      timestamp: new Date().toISOString(),
+      message: body ? `${message}\n\n${body}` : message,
+      diff: committedDiff,
+      model: config.model,
+      provider: config.provider,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(pc.yellow(`⚠ Commit succeeded (${commitResult.hash}) but failed to record in history: ${msg}`));
+  }
+
+  console.log(`    ${pc.green(`✓ ${pc.bold(commitResult.hash)} ${commitResult.summary}`)}`);
+  return { ok: true };
+}
+
 export async function batchCommand(
   options: {
     directory?: string;
@@ -169,6 +212,9 @@ export async function batchCommand(
   for (const repoPath of repos) {
     const repoName = basename(repoPath);
     console.log(`  ${pc.bold(pc.cyan(`▶ ${repoName}`))}  ${pc.dim(repoPath)}`);
+    const record = (status: BatchResult['status'], message?: string): void => {
+      results.push({ repo: repoPath, repoName, status, message });
+    };
 
     // Batch commits only staged changes. Use the full staged diff because it is
     // needed for suggestions; use a cheap status check for unstaged-only worktrees.
@@ -177,11 +223,9 @@ export async function batchCommand(
     try {
       stagedDiff = getStagedDiff(repoPath);
     } catch (err) {
-      const error = err as { stderr?: Buffer | string };
-      const detail = error.stderr ? String(error.stderr).trim() : err instanceof Error ? err.message : String(err);
-      const msg = `Staged diff check failed: ${detail}`;
+      const msg = `Staged diff check failed: ${describeGitError(err)}`;
       console.log(`    ${pc.red(`✖ ${msg}`)}\n`);
-      results.push({ repo: repoPath, repoName, status: 'failed', message: msg });
+      record('failed', msg);
       continue;
     }
 
@@ -190,32 +234,20 @@ export async function batchCommand(
       try {
         hasUnstaged = hasUnstagedChanges(repoPath);
       } catch (err) {
-        const error = err as { stderr?: Buffer | string };
-        const detail = error.stderr ? String(error.stderr).trim() : err instanceof Error ? err.message : String(err);
-        const msg = `Unstaged diff check failed: ${detail}`;
+        const msg = `Unstaged diff check failed: ${describeGitError(err)}`;
         console.log(`    ${pc.red(`✖ ${msg}`)}\n`);
-        results.push({ repo: repoPath, repoName, status: 'failed', message: msg });
+        record('failed', msg);
         continue;
       }
 
       if (!hasUnstaged) {
         console.log(`    ${pc.yellow('↻ No changes found, skipping')}\n`);
-        results.push({
-          repo: repoPath,
-          repoName,
-          status: 'skipped',
-          message: 'No changes',
-        });
+        record('skipped', 'No changes');
         continue;
       }
 
       console.log(`    ${pc.yellow('ℹ Unstaged changes only (stage with \`git add\` first), skipping')}\n`);
-      results.push({
-        repo: repoPath,
-        repoName,
-        status: 'skipped',
-        message: 'Unstaged only',
-      });
+      record('skipped', 'Unstaged only');
       continue;
     }
 
@@ -233,12 +265,7 @@ export async function batchCommand(
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.log(`    ${pc.red(`✖ Failed to generate suggestions: ${msg}`)}\n`);
-      results.push({
-        repo: repoPath,
-        repoName,
-        status: 'failed',
-        message: msg,
-      });
+      record('failed', msg);
       continue;
     }
 
@@ -256,53 +283,19 @@ export async function batchCommand(
       const first = suggestions[0];
       if (!first) {
         console.log(`    ${pc.yellow('↻ No suggestions generated, skipping')}`);
-        results.push({
-          repo: repoPath,
-          repoName,
-          status: 'skipped',
-          message: 'No suggestions',
-        });
+        record('skipped', 'No suggestions');
         console.log('');
         continue;
       }
 
-      let commitResult: { hash: string; summary: string };
-      let committedDiff: string;
-      try {
-        ({ result: commitResult, committedDiff } = commitVerifiedStagedDiff(repoPath, diff, first.message, first.body));
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.log(`    ${pc.red(`✖ Commit failed: ${msg}`)}`);
-        results.push({
-          repo: repoPath,
-          repoName,
-          status: 'failed',
-          message: msg,
-        });
+      const outcome = await commitAndRecord(repoPath, diff, first.message, first.body, config);
+      if (outcome.ok) {
+        record('success', first.message);
+      } else {
+        record('failed', outcome.message);
         console.log('');
         continue;
       }
-
-      try {
-        await appendEntry({
-          timestamp: new Date().toISOString(),
-          message: first.body ? `${first.message}\n\n${first.body}` : first.message,
-          diff: committedDiff,
-          model: config.model,
-          provider: config.provider,
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.warn(pc.yellow(`⚠ Commit succeeded (${commitResult.hash}) but failed to record in history: ${msg}`));
-      }
-
-      console.log(`    ${pc.green(`✓ ${pc.bold(commitResult.hash)} ${commitResult.summary}`)}`);
-      results.push({
-        repo: repoPath,
-        repoName,
-        status: 'success',
-        message: first.message,
-      });
     } else if (suggestions.length > 0) {
       // Interactive mode: prompt per repo
       const proceed = await confirm({
@@ -312,24 +305,14 @@ export async function batchCommand(
 
       if (isCancel(proceed)) {
         console.log(`    ${pc.dim('– Cancelled, skipping')}`);
-        results.push({
-          repo: repoPath,
-          repoName,
-          status: 'skipped',
-          message: 'Cancelled',
-        });
+        record('skipped', 'Cancelled');
         console.log('');
         continue;
       }
 
       if (!proceed) {
         console.log(`    ${pc.dim('– Skipped')}`);
-        results.push({
-          repo: repoPath,
-          repoName,
-          status: 'skipped',
-          message: 'User skipped',
-        });
+        record('skipped', 'User skipped');
         console.log('');
         continue;
       }
@@ -347,12 +330,7 @@ export async function batchCommand(
 
       if (isCancel(selectedIndex)) {
         console.log(`    ${pc.dim('– Cancelled, skipping')}`);
-        results.push({
-          repo: repoPath,
-          repoName,
-          status: 'skipped',
-          message: 'Cancelled',
-        });
+        record('skipped', 'Cancelled');
         console.log('');
         continue;
       }
@@ -360,12 +338,7 @@ export async function batchCommand(
       const selected = suggestions.find((s) => s.index === selectedIndex);
       if (!selected) {
         console.log(`    ${pc.red('✖ Invalid selection')}`);
-        results.push({
-          repo: repoPath,
-          repoName,
-          status: 'failed',
-          message: 'Invalid selection',
-        });
+        record('failed', 'Invalid selection');
         console.log('');
         continue;
       }
@@ -377,68 +350,24 @@ export async function batchCommand(
       });
       if (isCancel(customBody)) {
         console.log(`    ${pc.dim('– Cancelled, skipping')}`);
-        results.push({
-          repo: repoPath,
-          repoName,
-          status: 'skipped',
-          message: 'Cancelled',
-        });
+        record('skipped', 'Cancelled');
         console.log('');
         continue;
       }
 
       const finalBody = !customBody ? selected.body : customBody;
 
-      let commitResult: { hash: string; summary: string };
-      let committedDiff: string;
-      try {
-        ({ result: commitResult, committedDiff } = commitVerifiedStagedDiff(
-          repoPath,
-          diff,
-          selected.message,
-          finalBody,
-        ));
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.log(`    ${pc.red(`✖ Commit failed: ${msg}`)}`);
-        results.push({
-          repo: repoPath,
-          repoName,
-          status: 'failed',
-          message: msg,
-        });
+      const outcome = await commitAndRecord(repoPath, diff, selected.message, finalBody, config);
+      if (outcome.ok) {
+        record('success', selected.message);
+      } else {
+        record('failed', outcome.message);
         console.log('');
         continue;
       }
-
-      try {
-        await appendEntry({
-          timestamp: new Date().toISOString(),
-          message: finalBody ? `${selected.message}\n\n${finalBody}` : selected.message,
-          diff: committedDiff,
-          model: config.model,
-          provider: config.provider,
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.warn(pc.yellow(`⚠ Commit succeeded (${commitResult.hash}) but failed to record in history: ${msg}`));
-      }
-
-      console.log(`    ${pc.green(`✓ ${pc.bold(commitResult.hash)} ${commitResult.summary}`)}`);
-      results.push({
-        repo: repoPath,
-        repoName,
-        status: 'success',
-        message: selected.message,
-      });
     } else {
       console.log(`    ${pc.yellow('↻ No suggestions generated, skipping')}`);
-      results.push({
-        repo: repoPath,
-        repoName,
-        status: 'skipped',
-        message: 'No suggestions',
-      });
+      record('skipped', 'No suggestions');
     }
 
     console.log('');
