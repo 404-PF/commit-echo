@@ -201,6 +201,21 @@ test('completion fish script includes short flag aliases', async () => {
   assert.match(stdout, /"-m\\t/);
 });
 
+test('completion scripts suggest config set and its keys', async () => {
+  const keys = ['provider', 'model', 'baseUrl', 'apiKey', 'historySize', 'maxDiffSize', 'systemPromptTemplate'];
+  const { stdout: bashScript } = await runCompletion(['bash']);
+  assert.match(bashScript, /config\)[\s\S]*compgen -W "set"/);
+  assert.match(bashScript, new RegExp(`compgen -W "${keys.join(' ')}`));
+  const { stdout: zshScript } = await runCompletion(['zsh']);
+  assert.match(zshScript, /'1:action:\(set\)'/);
+  assert.match(zshScript, new RegExp(`'2:key:\\(${keys.join(' ')}`));
+  const { stdout: fishScript } = await runCompletion(['fish']);
+  assert.match(fishScript, /printf "%s\\n" set/);
+  assert.match(fishScript, new RegExp(`printf "%s\\\\n" ${keys.join(' ')}`));
+  const { stdout: powershellScript } = await runCompletion(['powershell']);
+  assert.match(powershellScript, /\$configKeys = @\('provider', 'model', 'baseUrl'/);
+});
+
 test('completion scripts suggest shell names for the completion subcommand', async () => {
   // Bash: compgen -W "bash zsh fish powershell" in the completion case
   const { stdout: bashScript } = await runCompletion(['bash']);
