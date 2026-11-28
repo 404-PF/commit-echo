@@ -26,7 +26,7 @@ type ConfigJsonOutput = {
   apiKey: string;
 };
 
-const CONFIG_SET_KEYS = [
+export const CONFIG_SET_KEYS = [
   'provider',
   'model',
   'baseUrl',

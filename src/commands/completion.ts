@@ -1,4 +1,5 @@
 import pc from 'picocolors';
+import { CONFIG_SET_KEYS } from './config.js';
 
 export type SupportedShell = 'bash' | 'zsh' | 'fish' | 'powershell';
 
@@ -51,7 +52,10 @@ const SUBCOMMANDS: readonly Subcommand[] = [
   {
     name: 'config',
     description: 'View current configuration',
-    options: [{ flag: '--help', description: 'Display help for config' }],
+    options: [
+      { flag: '--json', description: 'Output the configuration as JSON' },
+      { flag: '--help', description: 'Display help for config' },
+    ],
   },
   {
     name: 'suggest',
@@ -115,6 +119,7 @@ const GLOBAL_OPTIONS: readonly SubcommandOption[] = [
 
 const SUBCOMMAND_NAMES: readonly string[] = SUBCOMMANDS.map((s) => s.name);
 const SHELL_NAMES_LIST: string = VALID_SHELLS.join(' ');
+const CONFIG_KEYS_LIST: string = CONFIG_SET_KEYS.join(' ');
 const VALUE_TAKING_FLAGS: ReadonlySet<string> = new Set(
   SUBCOMMANDS.flatMap((s) => s.options.filter((o) => o.value).map((o) => o.flag)),
 );
@@ -245,6 +250,20 @@ ${optionCases}
     completion)
       COMPREPLY=( $(compgen -W "${SHELL_NAMES_LIST}" -- "\${cur}") )
       ;;
+    config)
+      local config_args=()
+      local k
+      for ((k=i+1; k<COMP_CWORD; k++)); do
+        if [[ "\${COMP_WORDS[k]}" != -* ]]; then
+          config_args+=("\${COMP_WORDS[k]}")
+        fi
+      done
+      if [[ \${#config_args[@]} -eq 0 ]]; then
+        COMPREPLY=( $(compgen -W "set" -- "\${cur}") )
+      elif [[ \${#config_args[@]} -eq 1 && "\${config_args[0]}" == "set" ]]; then
+        COMPREPLY=( $(compgen -W "${CONFIG_KEYS_LIST}" -- "\${cur}") )
+      fi
+      ;;
   esac
 
   return 0
@@ -287,9 +306,11 @@ function generateZshScript(): string {
     const positionalArg =
       s.name === 'completion'
         ? ` \\\n            '1:shell:(${SHELL_NAMES_LIST})'`
-        : s.name === 'batch'
-          ? ` \\\n            '1::directory:_files -/'`
-          : '';
+        : s.name === 'config'
+          ? ` \\\n            '1:action:(set)' \\\n            '2:key:(${CONFIG_KEYS_LIST})'`
+          : s.name === 'batch'
+            ? ` \\\n            '1::directory:_files -/'`
+            : '';
     // Skip _arguments entirely when there are no options and no positional arg.
     if (!optionLines && !positionalArg) {
       return `        ${s.name})
@@ -327,7 +348,7 @@ ${globalArgs}
       # Derive the first non-option argument as the subcommand
       local subcmd=''
       local w
-      for w in \$words[1,-1]; do
+      for w in \$words[2,-1]; do
         case \$w in
           -*) ;;
           *) subcmd=\$w; break ;;
@@ -453,6 +474,26 @@ ${globalFishOpts}
   if test "$subcmd" = "completion"
     __commit_echo_complete_options $subcmd
   end
+  if test "$subcmd" = "config"
+    set -l config_args
+    set -l found_subcmd 0
+    for token in $cmd[2..-1]
+      if test $found_subcmd -eq 0
+        if not string match -q -- '-*' $token
+          set found_subcmd 1
+        end
+      else
+        if not string match -q -- '-*' $token
+          set -a config_args $token
+        end
+      end
+    end
+    if test (count $config_args) -eq 0
+      printf "%s\\n" set
+    else if test (count $config_args) -eq 1; and test "$config_args[1]" = "set"
+      printf "%s\\n" ${CONFIG_KEYS_LIST}
+    end
+  end
   if test "$subcmd" = "batch"
     set -l has_positional 0
     set -l found_subcmd 0
@@ -486,6 +527,7 @@ complete -c commit-echo -f -a '(__commit_echo_completions)'
 function generatePowerShellScript(): string {
   const subcommandNames = SUBCOMMAND_NAMES.map((n) => `'${n}'`).join(', ');
   const shellNames = VALID_SHELLS.map((s) => `'${s}'`).join(', ');
+  const configKeys = CONFIG_SET_KEYS.map((k) => `'${k}'`).join(', ');
 
   const subcommandDescriptions = SUBCOMMANDS.map(
     (s) => `        '${s.name}' = '${powershellEscape(s.description)}'`,
@@ -545,6 +587,7 @@ ${subcommandOptions}
     # Flags that consume a value; completion is suppressed for the next token.
     $valueFlags = @(${valueFlags})
     $shellNames = @(${shellNames})
+    $configKeys = @(${configKeys})
 
     # First non-option token after the program name is the subcommand.
     $subcmd = $null
@@ -590,6 +633,16 @@ ${subcommandOptions}
         }
     } elseif ($subcmd -eq 'completion') {
         $results = @($shellNames)
+    } elseif ($subcmd -eq 'config') {
+        $configArgs = @()
+        for ($i = $subcmdIndex + 1; $i -lt $prevTokens.Count; $i++) {
+            if ($prevTokens[$i] -notlike '-*') { $configArgs += $prevTokens[$i] }
+        }
+        if ($configArgs.Count -eq 0) {
+            $results = @('set')
+        } elseif ($configArgs.Count -eq 1 -and $configArgs[0] -eq 'set') {
+            $results = @($configKeys)
+        }
     } elseif ($subcmd -eq 'batch' -and -not $hasPositional) {
         # Complete directories under the typed path prefix (e.g. ./src or ../x),
         # reusing the user's separator so the returned names match their input.
