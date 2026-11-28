@@ -526,6 +526,34 @@ test("getBranchName returns unknown when git command fails", () => {
   }
 });
 
+test("getStagedDiff and getUnstagedDiff return plain diffs when color.ui=always", () => {
+  const repoDir = initRepo();
+
+  try {
+    git(["config", "color.ui", "always"], repoDir);
+    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
+    writeFileSync(join(repoDir, "f.txt"), "one\n");
+    git(["add", "f.txt"], repoDir);
+
+    withCwd(repoDir, () => {
+      assert.match(getStagedDiff().diff, /^diff --git/);
+    });
+
+    git(["commit", "-m", "add f"], repoDir);
+    writeFileSync(join(repoDir, "f.txt"), "one\ntwo\n");
+    writeFileSync(join(repoDir, "untracked.txt"), "new\nfile\n");
+
+    withCwd(repoDir, () => {
+      const { diff } = getUnstagedDiff();
+      assert.match(diff, /^diff --git/);
+      assert.match(diff, /untracked\.txt/);
+      assert.doesNotMatch(diff, /\u001b/);
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test("getLastCommitMessage returns the last commit message in a repo with commits", () => {
   const repoDir = initRepo();
 
