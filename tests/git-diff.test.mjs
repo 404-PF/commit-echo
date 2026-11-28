@@ -541,9 +541,13 @@ test("getStagedDiff and getUnstagedDiff return plain diffs when color.ui=always"
 
     git(["commit", "-m", "add f"], repoDir);
     writeFileSync(join(repoDir, "f.txt"), "one\ntwo\n");
+    writeFileSync(join(repoDir, "untracked.txt"), "new\nfile\n");
 
     withCwd(repoDir, () => {
-      assert.match(getUnstagedDiff().diff, /^diff --git/);
+      const { diff } = getUnstagedDiff();
+      assert.match(diff, /^diff --git/);
+      assert.match(diff, /untracked\.txt/);
+      assert.doesNotMatch(diff, /\u001b/);
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
