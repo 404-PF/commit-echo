@@ -111,6 +111,40 @@ export async function fetchWithTimeout(
   }
 }
 
+export async function postJsonWithTimeout(
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  options: {
+    label: string;
+    responseLabel: string;
+    errorPrefix: string;
+    controller: AbortController;
+    signal?: AbortSignal;
+  },
+): Promise<Response> {
+  const response = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    },
+    options.label,
+    DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+    options.controller,
+    options.signal,
+    false,
+  );
+
+  if (!response.ok) {
+    const errorBody = await readErrorBodyWithTimeout(response, options.controller, options.responseLabel);
+    throw new Error(`${options.errorPrefix} (${response.status}): ${errorBody || response.statusText}`);
+  }
+
+  return response;
+}
+
 export async function readResponseTextWithTimeout(
   response: Response,
   controller: AbortController,
