@@ -546,3 +546,44 @@ test('OpenAICompatibleProvider completeStream parses streaming chunks and stops 
     { kind: 'text', text: ' world' },
   ]);
 });
+
+test('AnthropicProvider fetchModels maps the live model list across pages', async (t) => {
+  const provider = new AnthropicProvider();
+  const requestLog = [];
+
+  mockFetch(t, async (url, init) => {
+    requestLog.push({ url, init });
+    const page =
+      requestLog.length === 1
+        ? { data: [{ type: 'model', id: 'claude-sonnet-live' }], has_more: true, last_id: 'claude-sonnet-live' }
+        : { data: [{ type: 'model', id: 'claude-haiku-live' }], has_more: false, last_id: 'claude-haiku-live' };
+    return new Response(JSON.stringify(page), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+
+  const models = await provider.fetchModels('https://anthropic.example.com/v1/', 'test-key');
+
+  assert.deepEqual(models, ['claude-haiku-live', 'claude-sonnet-live']);
+  assert.equal(requestLog[0].url, 'https://anthropic.example.com/v1/models?limit=1000');
+  assert.equal(requestLog[1].url, 'https://anthropic.example.com/v1/models?limit=1000&after_id=claude-sonnet-live');
+  assert.equal(requestLog[0].init.headers['x-api-key'], 'test-key');
+  assert.equal(requestLog[0].init.headers['anthropic-version'], '2023-06-01');
+});
+
+test('AnthropicProvider fetchModels returns an empty list when the account has no models', async (t) => {
+  const provider = new AnthropicProvider();
+
+  mockFetch(t, async () => new Response(JSON.stringify({ data: [], has_more: false }), { status: 200 }));
+
+  assert.deepEqual(await provider.fetchModels('https://anthropic.example.com/v1', 'test-key'), []);
+});
+
+test('AnthropicProvider fetchModels rejects when discovery is unavailable', async (t) => {
+  const provider = new AnthropicProvider();
+
+  mockFetch(t, async () => new Response('not found', { status: 404, statusText: 'Not Found' }));
+
+  await assert.rejects(
+    provider.fetchModels('https://anthropic.example.com/v1', 'test-key'),
+    /Failed to fetch models \(404\): Not Found/,
+  );
+});

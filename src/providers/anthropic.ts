@@ -119,19 +119,53 @@ export class AnthropicProvider implements Provider {
     });
   }
 
-  async fetchModels(_baseUrl: string, _apiKey: string): Promise<string[]> {
-    return [
-      'claude-sonnet-4-20250514',
-      'claude-sonnet-4',
-      'claude-4-20250514',
-      'claude-4',
-      'claude-opus-4-20250514',
-      'claude-opus-4',
-      'claude-3-5-sonnet-20241022',
-      'claude-3-5-haiku-20241022',
-      'claude-3-opus-20240229',
-      'claude-3-sonnet-20240229',
-      'claude-3-haiku-20240307',
-    ];
+  async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
+    const base = baseUrl.replace(/\/+$/, '');
+    const ids: string[] = [];
+    let afterId: string | undefined;
+
+    do {
+      const query = new URLSearchParams({ limit: '1000' });
+      if (afterId) query.set('after_id', afterId);
+
+      const controller = new AbortController();
+      const response = await fetchWithTimeout(
+        `${base}/models?${query.toString()}`,
+        {
+          headers: {
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+          },
+        },
+        'Anthropic model request',
+        DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+        controller,
+        undefined,
+        false,
+      );
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch models (${response.status}): ${response.statusText}`);
+      }
+
+      const data = await readResponseJsonWithTimeout<{
+        data?: { id: string; type?: string }[];
+        has_more?: boolean;
+        last_id?: string | null;
+      }>(response, controller, 'Anthropic model response');
+
+      if (!data.data || !Array.isArray(data.data)) {
+        throw new Error('Unexpected response format when fetching models');
+      }
+
+      ids.push(...data.data.filter((m) => !m.type || m.type === 'model').map((m) => m.id));
+      const nextAfterId = data.has_more && data.last_id ? data.last_id : undefined;
+      if (nextAfterId && nextAfterId === afterId) {
+        throw new Error('Model pagination did not advance when fetching models');
+      }
+      afterId = nextAfterId;
+    } while (afterId);
+
+    return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
   }
 }

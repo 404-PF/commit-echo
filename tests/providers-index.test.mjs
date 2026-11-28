@@ -5,7 +5,6 @@ import {
   getStreamingProvider,
   completeStream,
   createProvider,
-  fetchModels,
 } from '../dist/providers/index.js';
 
 test('createProvider returns the Anthropic adapter shape', () => {
@@ -13,13 +12,6 @@ test('createProvider returns the Anthropic adapter shape', () => {
 
   assert.equal(typeof provider.complete, 'function');
   assert.equal(typeof provider.fetchModels, 'function');
-});
-
-test('fetchModels returns Anthropic model ids', async () => {
-  const models = await fetchModels('anthropic', undefined, '');
-
-  assert.ok(models.length > 0);
-  assert.ok(models.includes('claude-sonnet-4'));
 });
 
 test('getStreamingProvider rejects providers without streaming', () => {
