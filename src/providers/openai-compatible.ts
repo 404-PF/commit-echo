@@ -2,13 +2,23 @@ import type { ChatParams, ChatResult, Provider, ProviderStreamChunk } from '../t
 import {
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   fetchWithTimeout,
-  readErrorBodyWithTimeout,
+  postJsonWithTimeout,
   readResponseJsonWithTimeout,
 } from './request.js';
 import { parseOpenAiSseLine, streamSseResponse, SSE_STREAM_END } from './sse.js';
 
 const MAX_BUFFERED_REASONING_CHARS = 1024 * 1024;
 const MAX_SSE_LINE_LENGTH = 1024 * 1024;
+
+function buildHeaders(apiKey: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (apiKey) {
+    headers['Authorization'] = `Bearer ${apiKey}`;
+  }
+  return headers;
+}
 
 function buildOpenAiRequestBody(params: ChatParams, options: { stream?: boolean } = {}): Record<string, unknown> {
   const { model, messages, temperature = 0.7, maxTokens = 1024 } = params;
@@ -34,31 +44,13 @@ export class OpenAICompatibleProvider implements Provider {
 
     const url = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
 
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (apiKey) {
-      headers['Authorization'] = `Bearer ${apiKey}`;
-    }
-
-    const response = await fetchWithTimeout(
-      url,
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(buildOpenAiRequestBody(params)),
-      },
-      'OpenAI-compatible API request',
-      DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+    const response = await postJsonWithTimeout(url, buildHeaders(apiKey), buildOpenAiRequestBody(params), {
+      label: 'OpenAI-compatible API request',
+      responseLabel: 'OpenAI-compatible API response',
+      errorPrefix: 'OpenAI-compatible API error',
       controller,
-      params.signal,
-      false,
-    );
-
-    if (!response.ok) {
-      const errorBody = await readErrorBodyWithTimeout(response, controller, 'OpenAI-compatible API response');
-      throw new Error(`OpenAI-compatible API error (${response.status}): ${errorBody || response.statusText}`);
-    }
+      signal: params.signal,
+    });
 
     const data = await readResponseJsonWithTimeout<{
       choices?: { message?: { content?: string } }[];
@@ -82,31 +74,18 @@ export class OpenAICompatibleProvider implements Provider {
 
     const url = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
 
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (apiKey) {
-      headers['Authorization'] = `Bearer ${apiKey}`;
-    }
-
-    const response = await fetchWithTimeout(
+    const response = await postJsonWithTimeout(
       url,
+      buildHeaders(apiKey),
+      buildOpenAiRequestBody(params, { stream: true }),
       {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(buildOpenAiRequestBody(params, { stream: true })),
+        label: 'OpenAI-compatible streaming request',
+        responseLabel: 'OpenAI-compatible streaming response',
+        errorPrefix: 'OpenAI-compatible API error',
+        controller,
+        signal: params.signal,
       },
-      'OpenAI-compatible streaming request',
-      DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-      controller,
-      params.signal,
-      false,
     );
-
-    if (!response.ok) {
-      const errorBody = await readErrorBodyWithTimeout(response, controller, 'OpenAI-compatible streaming response');
-      throw new Error(`OpenAI-compatible API error (${response.status}): ${errorBody || response.statusText}`);
-    }
 
     let reasoning = '';
     let hasVisibleContent = false;
@@ -150,16 +129,9 @@ export class OpenAICompatibleProvider implements Provider {
     const controller = new AbortController();
     const url = `${baseUrl.replace(/\/+$/, '')}/models`;
 
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (apiKey) {
-      headers['Authorization'] = `Bearer ${apiKey}`;
-    }
-
     const response = await fetchWithTimeout(
       url,
-      { headers },
+      { headers: buildHeaders(apiKey) },
       'OpenAI-compatible model request',
       DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
       controller,

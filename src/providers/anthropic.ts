@@ -2,10 +2,18 @@ import type { ChatParams, ChatResult, Provider, ProviderStreamChunk } from '../t
 import {
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   fetchWithTimeout,
-  readErrorBodyWithTimeout,
+  postJsonWithTimeout,
   readResponseJsonWithTimeout,
 } from './request.js';
 import { parseAnthropicSseLine, streamSseResponse } from './sse.js';
+
+function buildAnthropicHeaders(apiKey: string): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    'x-api-key': apiKey,
+    'anthropic-version': '2023-06-01',
+  };
+}
 
 function buildAnthropicRequestBody(params: ChatParams, options: { stream?: boolean } = {}): Record<string, unknown> {
   const { model, messages, temperature = 0.7, maxTokens = 1024 } = params;
@@ -42,28 +50,13 @@ export class AnthropicProvider implements Provider {
     const url = `${baseUrl.replace(/\/+$/, '')}/messages`;
     const body = buildAnthropicRequestBody(params);
 
-    const response = await fetchWithTimeout(
-      url,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify(body),
-      },
-      'Anthropic API request',
-      DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+    const response = await postJsonWithTimeout(url, buildAnthropicHeaders(apiKey), body, {
+      label: 'Anthropic API request',
+      responseLabel: 'Anthropic API response',
+      errorPrefix: 'Anthropic API error',
       controller,
-      params.signal,
-      false,
-    );
-
-    if (!response.ok) {
-      const errorBody = await readErrorBodyWithTimeout(response, controller, 'Anthropic API response');
-      throw new Error(`Anthropic API error (${response.status}): ${errorBody || response.statusText}`);
-    }
+      signal: params.signal,
+    });
 
     const data = await readResponseJsonWithTimeout<{
       content?: { type: string; text: string }[];
@@ -88,28 +81,13 @@ export class AnthropicProvider implements Provider {
     const url = `${baseUrl.replace(/\/+$/, '')}/messages`;
     const body = buildAnthropicRequestBody(params, { stream: true });
 
-    const response = await fetchWithTimeout(
-      url,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify(body),
-      },
-      'Anthropic streaming request',
-      DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+    const response = await postJsonWithTimeout(url, buildAnthropicHeaders(apiKey), body, {
+      label: 'Anthropic streaming request',
+      responseLabel: 'Anthropic streaming response',
+      errorPrefix: 'Anthropic API error',
       controller,
-      params.signal,
-      false,
-    );
-
-    if (!response.ok) {
-      const errorBody = await readErrorBodyWithTimeout(response, controller, 'Anthropic streaming response');
-      throw new Error(`Anthropic API error (${response.status}): ${errorBody || response.statusText}`);
-    }
+      signal: params.signal,
+    });
 
     const sseState = { currentEvent: '' };
     yield* streamSseResponse(response, (line) => parseAnthropicSseLine(line, sseState), {
