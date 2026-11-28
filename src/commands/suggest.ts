@@ -15,6 +15,10 @@ import {
   getBranchName,
   getLastCommitMessage,
   commit,
+  getCommitDiff,
+  getHeadHash,
+  rollbackHead,
+  type CommitResult,
   type DiffResult,
 } from '../git/diff.js';
 
@@ -146,24 +150,43 @@ export function verifyStagedDiff(analyzedDiff: string, currentDiff: DiffResult):
   return currentDiff.diff;
 }
 
-function getVerifiedStagedDiff(analyzedDiff: string, indexFile?: string): string | undefined {
-  return verifyStagedDiff(analyzedDiff, getStagedDiff(process.cwd(), indexFile));
-}
+/**
+ * Commit the staged changes only if they still match the analyzed diff. Pre-commit hooks can
+ * modify the index, so the committed content is re-verified and HEAD is rolled back on mismatch.
+ */
+export function commitVerifiedStagedDiff(
+  repoPath: string,
+  analyzedDiff: string,
+  message: string,
+  body?: string,
+): { result: CommitResult; committedDiff: string } {
+  const indexSnapshot = createIndexSnapshot(repoPath);
+  try {
+    const verifiedDiff = verifyStagedDiff(analyzedDiff, getStagedDiff(repoPath, indexSnapshot.path));
+    if (verifiedDiff === undefined) {
+      throw new Error(
+        'Staged changes are empty or changed since suggestions were generated. Stage the analyzed changes again and retry.',
+      );
+    }
 
-function verifyStagedDiffBeforeCommit(analyzedDiff: string, indexFile?: string): string | undefined {
-  const verifiedDiff = getVerifiedStagedDiff(analyzedDiff, indexFile);
-  if (verifiedDiff) {
-    return verifiedDiff;
+    const previousHead = getHeadHash(repoPath);
+    const result = commit(message, body, repoPath, indexSnapshot.path);
+    const newHead = getHeadHash(repoPath);
+    if (!newHead) {
+      throw new Error('Commit succeeded but HEAD could not be resolved.');
+    }
+
+    const committedDiff = getCommitDiff(newHead, repoPath);
+    if (verifyStagedDiff(analyzedDiff, { diff: committedDiff, hasChanges: true, staged: true }) === undefined) {
+      rollbackHead(newHead, previousHead, repoPath);
+      throw new Error(
+        'Pre-commit hooks changed the staged content; the commit was rolled back. Review the hooks and try again.',
+      );
+    }
+    return { result, committedDiff };
+  } finally {
+    indexSnapshot.cleanup();
   }
-
-  outro(
-    pc.red(
-      'Staged changes are empty or changed since suggestions were generated. ' +
-        'Stage the analyzed changes again before committing.',
-    ),
-  );
-  process.exitCode = 1;
-  return undefined;
 }
 
 async function commitWithVerifiedIndexSnapshot(
@@ -171,42 +194,37 @@ async function commitWithVerifiedIndexSnapshot(
   config: Config,
   analyzedDiff: string,
 ): Promise<boolean> {
-  const indexSnapshot = createIndexSnapshot();
+  let result: CommitResult;
+  let committedDiff: string;
+  try {
+    ({ result, committedDiff } = commitVerifiedStagedDiff(
+      process.cwd(),
+      analyzedDiff,
+      selected.message,
+      selected.body,
+    ));
+  } catch (err) {
+    outro(pc.red(`Commit failed: ${err instanceof Error ? err.message : 'Unknown error'}`));
+    process.exitCode = 1;
+    return false;
+  }
+  console.log(`${pc.green('✓ Commit created')} ${pc.bold(result.hash)} ${result.summary}`);
 
   try {
-    const verifiedDiff = verifyStagedDiffBeforeCommit(analyzedDiff, indexSnapshot.path);
-    if (!verifiedDiff) {
-      return false;
-    }
-
-    let result: ReturnType<typeof commit>;
-    try {
-      result = commit(selected.message, selected.body, process.cwd(), indexSnapshot.path);
-      console.log(`${pc.green('✓ Commit created')} ${pc.bold(result.hash)} ${result.summary}`);
-    } catch (err) {
-      outro(pc.red(`Commit failed: ${err instanceof Error ? err.message : 'Unknown error'}`));
-      process.exitCode = 1;
-      return false;
-    }
-
-    try {
-      await appendEntry({
-        timestamp: new Date().toISOString(),
-        message: selected.body ? `${selected.message}\n\n${selected.body}` : selected.message,
-        diff: verifiedDiff,
-        model: config.model,
-        provider: config.provider,
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn(pc.yellow(`⚠ Commit succeeded but failed to record in history: ${msg}`));
-    }
-
-    outro(pc.green('Commit completed.'));
-    return true;
-  } finally {
-    indexSnapshot.cleanup();
+    await appendEntry({
+      timestamp: new Date().toISOString(),
+      message: selected.body ? `${selected.message}\n\n${selected.body}` : selected.message,
+      diff: committedDiff,
+      model: config.model,
+      provider: config.provider,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(pc.yellow(`⚠ Commit succeeded but failed to record in history: ${msg}`));
   }
+
+  outro(pc.green('Commit completed.'));
+  return true;
 }
 
 export async function suggestCommand(
