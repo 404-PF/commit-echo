@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { commitVerifiedStagedDiff, findGitRepositories } from '../dist/commands/batch.js';
+import { commitVerifiedStagedDiff, findGitRepositories, resolveCustomBody } from '../dist/commands/batch.js';
 import { getStagedDiff, getUnstagedDiff, hasUnstagedChanges, commit } from '../dist/git/diff.js';
 
 function createTempDir() {
@@ -411,6 +411,26 @@ test('commit helper includes body in the commit message', () => {
     const log = git(['log', '--format=%B', '-1'], repo);
     assert.match(log, /feat: with body/);
     assert.match(log, /Optional body text here/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cleared batch body commits without a body', () => {
+  const root = createTempDir();
+  try {
+    const repo = initRepo(root, 'repo');
+    writeFileSync(join(repo, 'file.txt'), 'content\n', 'utf-8');
+    git(['add', 'file.txt'], repo);
+    const diff = getStagedDiff(repo).diff;
+
+    assert.equal(resolveCustomBody(''), undefined);
+    assert.equal(resolveCustomBody('   '), undefined);
+    assert.equal(resolveCustomBody('Kept body'), 'Kept body');
+
+    commitVerifiedStagedDiff(repo, diff, 'feat: cleared body', resolveCustomBody(''));
+    const log = git(['log', '--format=%B', '-1'], repo);
+    assert.equal(log.trim(), 'feat: cleared body');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

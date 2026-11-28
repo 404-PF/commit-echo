@@ -107,6 +107,13 @@ export function commitVerifiedStagedDiff(
 }
 
 /**
+ * An empty edited body means the user removed the body, so no body is committed.
+ */
+export function resolveCustomBody(customBody: string): string | undefined {
+  return customBody.trim() ? customBody : undefined;
+}
+
+/**
  * Display a set of suggestions to the user.
  */
 function displaySuggestions(suggestions: Suggestion[]): void {
@@ -355,7 +362,7 @@ export async function batchCommand(
         continue;
       }
 
-      const finalBody = !customBody ? selected.body : customBody;
+      const finalBody = resolveCustomBody(customBody);
 
       const outcome = await commitAndRecord(repoPath, diff, selected.message, finalBody, config);
       if (outcome.ok) {
