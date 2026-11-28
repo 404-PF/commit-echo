@@ -208,3 +208,45 @@ test('Cohere fetchModels times out when the JSON body stalls after headers arriv
 
   assert.deepEqual(state(), { cancelled: true, aborted: true });
 });
+
+test('OpenAI-compatible streaming times out when an error body stalls after headers arrive', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const state = setupStalledResponse(t, 500);
+  const provider = new OpenAICompatibleProvider();
+
+  const pending = (async () => {
+    for await (const _chunk of provider.completeStream({
+      model: 'gpt-test',
+      baseUrl: 'https://openai.example.com/v1',
+      apiKey: 'test-key',
+      messages: [{ role: 'user', content: 'hello' }],
+    })) {
+      // Drain the stream; the error is expected before any chunk.
+    }
+  })();
+
+  await assertBodyTimeout(t, pending, timeoutPattern('OpenAI-compatible streaming response'));
+
+  assert.deepEqual(state(), { cancelled: true, aborted: true });
+});
+
+test('Anthropic streaming times out when an error body stalls after headers arrive', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const state = setupStalledResponse(t, 500);
+  const provider = new AnthropicProvider();
+
+  const pending = (async () => {
+    for await (const _chunk of provider.completeStream({
+      model: 'claude-test',
+      baseUrl: 'https://anthropic.example.com',
+      apiKey: 'test-key',
+      messages: [{ role: 'user', content: 'hello' }],
+    })) {
+      // Drain the stream; the error is expected before any chunk.
+    }
+  })();
+
+  await assertBodyTimeout(t, pending, timeoutPattern('Anthropic streaming response'));
+
+  assert.deepEqual(state(), { cancelled: true, aborted: true });
+});

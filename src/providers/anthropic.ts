@@ -115,7 +115,14 @@ export class AnthropicProvider implements Provider {
     );
 
     if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
+      let errorBody = '';
+      try {
+        errorBody = await readResponseTextWithTimeout(response, controller, 'Anthropic streaming response');
+      } catch (error) {
+        if (error instanceof ProviderResponseTimeoutError) {
+          throw error;
+        }
+      }
       throw new Error(`Anthropic API error (${response.status}): ${errorBody || response.statusText}`);
     }
 
