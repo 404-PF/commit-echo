@@ -463,6 +463,30 @@ test('commitVerifiedStagedDiff aborts when files were staged after analysis', ()
   }
 });
 
+test('commitVerifiedStagedDiff rolls back when a pre-commit hook stages extra content', () => {
+  const root = createTempDir();
+  try {
+    const repo = initRepo(root, 'repo');
+    writeFileSync(join(repo, 'a.txt'), 'a\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+    git(['commit', '-m', 'init'], repo);
+    const before = git(['rev-parse', 'HEAD'], repo).trim();
+
+    writeFileSync(join(repo, 'b.txt'), 'b\n', 'utf-8');
+    git(['add', 'b.txt'], repo);
+    const analyzed = getStagedDiff(repo).diff;
+
+    writeFileSync(join(repo, 'c.txt'), 'c\n', 'utf-8');
+    writeFileSync(join(repo, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\ngit add c.txt\n', { mode: 0o755 });
+
+    assert.throws(() => commitVerifiedStagedDiff(repo, analyzed, 'feat: add b'), /rolled back/);
+    assert.equal(git(['rev-parse', 'HEAD'], repo).trim(), before);
+    assert.equal(git(['diff', '--cached', '--name-only'], repo).trim(), 'b.txt');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('commitVerifiedStagedDiff aborts when a staged file was re-staged with different content', () => {
   const root = createTempDir();
   try {
