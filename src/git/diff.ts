@@ -289,27 +289,6 @@ function getUntrackedDiff(cwd = process.cwd()): string {
     return '';
   }
 
-  const pathspecs = untrackedEntries.filter((entry) => {
-    if (!entry.endsWith('/')) {
-      return true;
-    }
-
-    try {
-      execFileSync(getGitExecutable(), ['rev-parse', '--verify', 'HEAD'], {
-        cwd: resolve(cwd, entry),
-        encoding: 'utf-8',
-        env: getGitEnv(),
-        stdio: 'pipe',
-      });
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  if (pathspecs.length === 0) {
-    return '';
-  }
-
   const tempDir = mkdtempSync(join(tmpdir(), 'commit-echo-index-'));
   const tempIndex = join(tempDir, 'index');
 
@@ -327,7 +306,7 @@ function getUntrackedDiff(cwd = process.cwd()): string {
         cwd,
         encoding: 'utf-8',
         env,
-        input: `${pathspecs.join('\0')}\0`,
+        input: `${untrackedEntries.join('\0')}\0`,
         maxBuffer: GIT_DIFF_MAX_BUFFER,
         stdio: 'pipe',
       },
@@ -338,7 +317,7 @@ function getUntrackedDiff(cwd = process.cwd()): string {
       throw new Error(detail || `git add --intent-to-add exited with code ${addResult.status}`);
     }
 
-    return execFileSync(getGitExecutable(), ['--literal-pathspecs', 'diff', '--', ...pathspecs], {
+    return execFileSync(getGitExecutable(), ['--literal-pathspecs', 'diff', '--', ...untrackedEntries], {
       cwd,
       encoding: 'utf-8',
       env,
