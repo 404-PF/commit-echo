@@ -167,9 +167,13 @@ export class AnthropicProvider implements Provider {
       }
 
       ids.push(...data.data.filter((m) => !m.type || m.type === 'model').map((m) => m.id));
-      afterId = data.has_more && data.last_id ? data.last_id : undefined;
+      const nextAfterId = data.has_more && data.last_id ? data.last_id : undefined;
+      if (nextAfterId && nextAfterId === afterId) {
+        throw new Error('Model pagination did not advance when fetching models');
+      }
+      afterId = nextAfterId;
     } while (afterId);
 
-    return [...new Set(ids)].sort();
+    return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
   }
 }
