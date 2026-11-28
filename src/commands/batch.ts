@@ -5,8 +5,9 @@ import pc from 'picocolors';
 import { loadOrPromptConfig } from '../config/store.js';
 import { assertApiKeyAvailable, generateSuggestions } from '../llm/client.js';
 import { buildProfile, appendEntry } from '../history/store.js';
-import { getStagedDiff, hasUnstagedChanges, commit } from '../git/diff.js';
-import { showVerboseInfo } from './suggest.js';
+import { getStagedDiff, hasUnstagedChanges, commit, createIndexSnapshot } from '../git/diff.js';
+import type { CommitResult } from '../git/diff.js';
+import { showVerboseInfo, verifyStagedDiff } from './suggest.js';
 import type { Config, Suggestion, TruncationInfo } from '../types.js';
 
 export interface BatchResult {
@@ -57,6 +58,26 @@ export function findGitRepositories(rootDir: string, recursive: boolean): string
 /**
  * Display a set of suggestions to the user.
  */
+export function commitVerifiedStagedDiff(
+  repoPath: string,
+  analyzedDiff: string,
+  message: string,
+  body?: string,
+): { result: CommitResult; committedDiff: string } {
+  const indexSnapshot = createIndexSnapshot(repoPath);
+  try {
+    const committedDiff = verifyStagedDiff(analyzedDiff, getStagedDiff(repoPath, indexSnapshot.path));
+    if (committedDiff === undefined) {
+      throw new Error(
+        'Staged changes are empty or changed since suggestions were generated. Stage the analyzed changes again and re-run batch.',
+      );
+    }
+    return { result: commit(message, body, repoPath, indexSnapshot.path), committedDiff };
+  } finally {
+    indexSnapshot.cleanup();
+  }
+}
+
 function displaySuggestions(suggestions: Suggestion[]): void {
   for (const s of suggestions) {
     const full = s.body ? `${s.message}\n      ${pc.dim(s.body)}` : s.message;
@@ -215,8 +236,9 @@ export async function batchCommand(
       }
 
       let commitResult: { hash: string; summary: string };
+      let committedDiff: string;
       try {
-        commitResult = commit(first.message, first.body, repoPath);
+        ({ result: commitResult, committedDiff } = commitVerifiedStagedDiff(repoPath, diff, first.message, first.body));
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.log(`    ${pc.red(`✖ Commit failed: ${msg}`)}`);
@@ -234,7 +256,7 @@ export async function batchCommand(
         await appendEntry({
           timestamp: new Date().toISOString(),
           message: first.body ? `${first.message}\n\n${first.body}` : first.message,
-          diff,
+          diff: committedDiff,
           model: config.model,
           provider: config.provider,
         });
@@ -337,8 +359,14 @@ export async function batchCommand(
       const finalBody = !customBody ? selected.body : customBody;
 
       let commitResult: { hash: string; summary: string };
+      let committedDiff: string;
       try {
-        commitResult = commit(selected.message, finalBody, repoPath);
+        ({ result: commitResult, committedDiff } = commitVerifiedStagedDiff(
+          repoPath,
+          diff,
+          selected.message,
+          finalBody,
+        ));
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.log(`    ${pc.red(`✖ Commit failed: ${msg}`)}`);
@@ -356,7 +384,7 @@ export async function batchCommand(
         await appendEntry({
           timestamp: new Date().toISOString(),
           message: finalBody ? `${selected.message}\n\n${finalBody}` : selected.message,
-          diff,
+          diff: committedDiff,
           model: config.model,
           provider: config.provider,
         });

@@ -1,24 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { findGitRepositories } from '../dist/commands/batch.js';
+import { commitVerifiedStagedDiff, findGitRepositories } from '../dist/commands/batch.js';
 import { getStagedDiff, getUnstagedDiff, hasUnstagedChanges, commit } from '../dist/git/diff.js';
 
 function createTempDir() {
-  return realpathSync.native(
-    mkdtempSync(join(tmpdir(), 'commit-echo-batch-test-')),
-  );
+  return realpathSync.native(mkdtempSync(join(tmpdir(), 'commit-echo-batch-test-')));
 }
 
 function git(args, cwd) {
@@ -430,6 +421,60 @@ test('commit helper throws on empty commit (nothing to commit)', () => {
   try {
     const repo = initRepo(root, 'repo');
     assert.throws(() => commit('message', undefined, repo), /nothing to commit/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('commitVerifiedStagedDiff commits the analyzed staged diff', () => {
+  const root = createTempDir();
+  try {
+    const repo = initRepo(root, 'repo');
+    writeFileSync(join(repo, 'a.txt'), 'a\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+    const analyzed = getStagedDiff(repo).diff;
+
+    const { result, committedDiff } = commitVerifiedStagedDiff(repo, analyzed, 'feat: add a');
+
+    assert.ok(result.hash);
+    assert.equal(committedDiff, analyzed);
+    assert.deepEqual(git(['show', '--name-only', '--format=', 'HEAD'], repo).trim().split('\n'), ['a.txt']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('commitVerifiedStagedDiff aborts when files were staged after analysis', () => {
+  const root = createTempDir();
+  try {
+    const repo = initRepo(root, 'repo');
+    writeFileSync(join(repo, 'a.txt'), 'a\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+    const analyzed = getStagedDiff(repo).diff;
+
+    writeFileSync(join(repo, 'b.txt'), 'b\n', 'utf-8');
+    git(['add', 'b.txt'], repo);
+
+    assert.throws(() => commitVerifiedStagedDiff(repo, analyzed, 'feat: add a'), /changed since suggestions/);
+    assert.throws(() => git(['rev-parse', '--verify', 'HEAD'], repo), /Needed a single revision|fatal/);
+    assert.equal(git(['diff', '--cached', '--name-only'], repo).trim(), 'a.txt\nb.txt');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('commitVerifiedStagedDiff aborts when a staged file was re-staged with different content', () => {
+  const root = createTempDir();
+  try {
+    const repo = initRepo(root, 'repo');
+    writeFileSync(join(repo, 'a.txt'), 'first\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+    const analyzed = getStagedDiff(repo).diff;
+
+    writeFileSync(join(repo, 'a.txt'), 'second\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+
+    assert.throws(() => commitVerifiedStagedDiff(repo, analyzed, 'feat: add a'), /changed since suggestions/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
