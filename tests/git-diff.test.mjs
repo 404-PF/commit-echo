@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import test from "node:test";
 
 import {
@@ -587,19 +587,27 @@ test("getLastCommitMessage returns empty string when there are no commits or in 
   }
 });
 
-test("getGitExecutable ignores empty and relative PATH entries", { skip: process.platform === "win32" }, () => {
+test("getGitExecutable ignores empty and relative PATH entries", () => {
   const cwdDir = createTempDir();
+  const gitName = process.platform === "win32" ? "git.exe" : "git";
   try {
-    writeFileSync(join(cwdDir, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(cwdDir, gitName), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const modulePath = new URL("../dist/git/diff.js", import.meta.url).href;
     const script = `import(${JSON.stringify(modulePath)}).then((m) => console.log(m.getGitExecutable()))`;
+    const env = { ...process.env };
+    for (const key of Object.keys(env)) {
+      if (key.toUpperCase() === "PATH" || key.toUpperCase() === "GIT_EXEC_PATH") {
+        delete env[key];
+      }
+    }
+    env.PATH = ["", ".", process.env.PATH ?? process.env.Path ?? ""].join(delimiter);
     const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
       cwd: cwdDir,
       encoding: "utf-8",
-      env: { ...process.env, PATH: `:.:${process.env.PATH ?? "/usr/bin:/bin"}` },
+      env,
     }).trim();
-    assert.notEqual(output, join(cwdDir, "git"));
-    assert.ok(output.endsWith("/git"));
+    assert.notEqual(output, join(cwdDir, gitName));
+    assert.equal(basename(output).toLowerCase(), gitName);
   } finally {
     rmSync(cwdDir, { recursive: true, force: true });
   }
