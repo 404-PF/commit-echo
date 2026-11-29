@@ -1,4 +1,4 @@
-import { writeFile, appendFile, mkdir, open } from 'node:fs/promises';
+import { appendFile, mkdir, open } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
 import type { CommitEntry, StyleProfile } from '../types.js';
