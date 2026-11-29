@@ -898,7 +898,7 @@ test('suggest --max-diff-size rejects invalid values', async (t) => {
   }
 });
 
-test('suggest --show-diff works with unstaged changes in auto mode', async (t) => {
+test('suggest --show-diff refuses unstaged changes in auto mode before any LLM call', async (t) => {
   const { home, repo, requests } = await setupShowDiffFixture(t, {
     rootPrefix: 'commit-echo-show-diff-unstaged-',
     content: '1. feat: inspect unstaged diff',
@@ -909,15 +909,9 @@ test('suggest --show-diff works with unstaged changes in auto mode', async (t) =
   const result = await runCli(['suggest', '--show-diff', '--yes'], { cwd: repo, env: cliEnvFor(home) });
   const stdout = stripAnsi(result.stdout);
 
-  assert.equal(result.code, 0);
-  assert.equal(result.stderr, '');
-  assert.match(stdout, /Diff being analyzed:/);
-  assert.match(stdout, /diff --git a\/README\.md b\/README\.md/);
-  assert.match(stdout, /\+updated/);
-  assert.doesNotMatch(stdout, /Use unstaged changes for suggestions/);
-  assert.match(stdout, /Selected:\s+feat: inspect unstaged diff/);
-  assert.match(requests.at(-1).messages[1].content, /\+updated/);
-  assert.equal(extractPromptDiff(requests.at(-1).messages[1].content), extractShownDiff(stdout));
+  assert.equal(result.code, 1);
+  assert.match(stdout, /Auto mode requires staged changes/);
+  assert.equal(requests.length, 0);
 });
 
 test('suggest --commit --yes rejects unstaged-only changes without a raw stack trace', async (t) => {

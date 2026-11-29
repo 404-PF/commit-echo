@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -123,6 +124,43 @@ test('suggest --auto allows unstaged changes for noninteractive dry runs', async
   assert.equal(result.code, 0);
   assert.match(result.stdout, /Dry run: no LLM API call will be made\./);
   assert.match(result.stdout, /unstaged update/);
+  assert.doesNotMatch(result.stdout, /No staged changes found\. Use unstaged changes/);
+  // Ignore Git CRLF warnings on Windows
+  assert.equal(result.stderr.replace(/warning:.*CRLF.*\n/g, ''), '');
+});
+
+test('suggest --yes refuses unstaged changes before any LLM call', async (t) => {
+  const fixture = await setupFixture(t, 'commit-echo-unstaged-yes-llm-');
+  await writeFile(join(fixture.repo, 'secrets.env'), 'API_TOKEN=supersecret123\n', 'utf8');
+
+  let requestCount = 0;
+  const server = createServer((req, res) => {
+    requestCount += 1;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ model: 'fixture-model', choices: [{ message: { content: 'feat: stub' } }] }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const { port } = server.address();
+
+  await writeFile(
+    join(configDirFor(fixture.env.HOME), 'config.json'),
+    JSON.stringify({
+      provider: '__custom__',
+      model: 'fixture-model',
+      baseUrl: `http://127.0.0.1:${port}`,
+      apiKey: 'test-key',
+      historySize: 5,
+    }),
+    'utf8',
+  );
+
+  const result = await runSuggest(['--yes'], fixture);
+
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /Auto mode requires staged changes/);
+  assert.equal(requestCount, 0);
+  assert.doesNotMatch(result.stdout, /API key/i);
   assert.doesNotMatch(result.stdout, /No staged changes found\. Use unstaged changes/);
   // Ignore Git CRLF warnings on Windows
   assert.equal(result.stderr.replace(/warning:.*CRLF.*\n/g, ''), '');

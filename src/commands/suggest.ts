@@ -474,6 +474,18 @@ export async function suggestCommand(
     }
   }
 
+  if (options.autoCommit && !diffResult.staged) {
+    outro(
+      pc.red(
+        shouldCommit
+          ? 'Auto-commit requires staged changes. Stage your changes with `git add` and try again.'
+          : 'Auto mode requires staged changes. Stage your changes with `git add` and try again.',
+      ),
+    );
+    process.exitCode = 1;
+    return false;
+  }
+
   let apiKey: string;
   try {
     apiKey = assertApiKeyAvailable(config);
@@ -505,11 +517,6 @@ export async function suggestCommand(
     if (options.autoCommit && suggestions.length > 0) {
       const first = suggestions[0]!;
       if (shouldCommit) {
-        if (!diffResult.staged) {
-          outro(pc.red('Auto-commit requires staged changes. Stage your changes with `git add` and try again.'));
-          process.exitCode = 1;
-          return false;
-        }
         return acceptAndCommit(first, config, diffResult.diff, true, prompts);
       } else {
         printSelectedSuggestion(first);
