@@ -1,5 +1,6 @@
 import type { ChatParams, ChatResult, Provider, ProviderStreamChunk } from '../types.js';
 import {
+  assertOutputNotTruncated,
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   fetchModelsJson,
   postJsonWithTimeout,
@@ -54,9 +55,11 @@ export class OpenAICompatibleProvider implements Provider {
     });
 
     const data = await readResponseJsonWithTimeout<{
-      choices?: { message?: { content?: string } }[];
+      choices?: { message?: { content?: string }; finish_reason?: string | null }[];
       model?: string;
     }>(response, controller, 'OpenAI-compatible API response');
+
+    assertOutputNotTruncated(data.choices?.[0]?.finish_reason);
 
     const content = data.choices?.[0]?.message?.content;
     if (!content) {

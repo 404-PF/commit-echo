@@ -1,5 +1,6 @@
 import type { ChatParams, ChatResult, Provider, ProviderStreamChunk } from '../types.js';
 import {
+  assertOutputNotTruncated,
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   fetchModelsJson,
   postJsonWithTimeout,
@@ -62,7 +63,10 @@ export class AnthropicProvider implements Provider {
     const data = await readResponseJsonWithTimeout<{
       content?: { type: string; text: string }[];
       model?: string;
+      stop_reason?: string | null;
     }>(response, controller, 'Anthropic API response');
+
+    assertOutputNotTruncated(data.stop_reason);
 
     const textContent = data.content?.find((c) => c.type === 'text');
     if (!textContent?.text) {

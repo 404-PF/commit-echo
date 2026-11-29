@@ -1,5 +1,6 @@
 import type { ChatParams, ChatResult, Provider } from '../types.js';
 import {
+  assertOutputNotTruncated,
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   fetchModelsJson,
   fetchWithTimeout,
@@ -61,8 +62,11 @@ export class CohereProvider implements Provider {
 
     const data = await readResponseJsonWithTimeout<{
       text?: string;
+      finish_reason?: string | null;
       meta?: { api_version?: { version?: string } };
     }>(response, controller, 'Cohere API response');
+
+    assertOutputNotTruncated(data.finish_reason);
 
     if (!data.text) {
       throw new Error('Cohere returned empty response.');
