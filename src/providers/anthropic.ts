@@ -4,6 +4,8 @@ import {
   fetchModelsJson,
   postJsonWithTimeout,
   readResponseJsonWithTimeout,
+  splitSystemMessages,
+  trimTrailingSlashes,
 } from './request.js';
 import { parseAnthropicSseLine, streamSseResponse } from './sse.js';
 
@@ -18,12 +20,11 @@ function buildAnthropicHeaders(apiKey: string): Record<string, string> {
 function buildAnthropicRequestBody(params: ChatParams, options: { stream?: boolean } = {}): Record<string, unknown> {
   const { model, messages, temperature = 0.7, maxTokens = 1024 } = params;
 
-  const systemMessages = messages.filter((m) => m.role === 'system');
-  const nonSystemMessages = messages.filter((m) => m.role !== 'system');
+  const { system, conversation } = splitSystemMessages(messages);
 
   const body: Record<string, unknown> = {
     model,
-    messages: nonSystemMessages.map((m) => ({
+    messages: conversation.map((m) => ({
       role: m.role,
       content: m.content,
     })),
@@ -35,8 +36,8 @@ function buildAnthropicRequestBody(params: ChatParams, options: { stream?: boole
     body.stream = true;
   }
 
-  if (systemMessages.length > 0) {
-    body.system = systemMessages.map((m) => m.content).join('\n');
+  if (system !== undefined) {
+    body.system = system;
   }
 
   return body;
@@ -47,7 +48,7 @@ export class AnthropicProvider implements Provider {
     const { model, apiKey, baseUrl } = params;
     const controller = new AbortController();
 
-    const url = `${baseUrl.replace(/\/+$/, '')}/messages`;
+    const url = `${trimTrailingSlashes(baseUrl)}/messages`;
     const body = buildAnthropicRequestBody(params);
 
     const response = await postJsonWithTimeout(url, buildAnthropicHeaders(apiKey), body, {
@@ -78,7 +79,7 @@ export class AnthropicProvider implements Provider {
     const { apiKey, baseUrl } = params;
     const controller = new AbortController();
 
-    const url = `${baseUrl.replace(/\/+$/, '')}/messages`;
+    const url = `${trimTrailingSlashes(baseUrl)}/messages`;
     const body = buildAnthropicRequestBody(params, { stream: true });
 
     const response = await postJsonWithTimeout(url, buildAnthropicHeaders(apiKey), body, {
@@ -98,7 +99,7 @@ export class AnthropicProvider implements Provider {
   }
 
   async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
-    const base = baseUrl.replace(/\/+$/, '');
+    const base = trimTrailingSlashes(baseUrl);
     const ids: string[] = [];
     let afterId: string | undefined;
 

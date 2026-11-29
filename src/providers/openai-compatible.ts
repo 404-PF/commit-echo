@@ -4,6 +4,7 @@ import {
   fetchModelsJson,
   postJsonWithTimeout,
   readResponseJsonWithTimeout,
+  trimTrailingSlashes,
 } from './request.js';
 import { parseOpenAiSseLine, streamSseResponse, SSE_STREAM_END } from './sse.js';
 
@@ -42,7 +43,7 @@ export class OpenAICompatibleProvider implements Provider {
     const { model, apiKey, baseUrl } = params;
     const controller = new AbortController();
 
-    const url = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
+    const url = `${trimTrailingSlashes(baseUrl)}/chat/completions`;
 
     const response = await postJsonWithTimeout(url, buildHeaders(apiKey), buildOpenAiRequestBody(params), {
       label: 'OpenAI-compatible API request',
@@ -72,7 +73,7 @@ export class OpenAICompatibleProvider implements Provider {
     const { apiKey, baseUrl } = params;
     const controller = new AbortController();
 
-    const url = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
+    const url = `${trimTrailingSlashes(baseUrl)}/chat/completions`;
 
     const response = await postJsonWithTimeout(
       url,
@@ -126,7 +127,7 @@ export class OpenAICompatibleProvider implements Provider {
   }
 
   async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
-    const url = `${baseUrl.replace(/\/+$/, '')}/models`;
+    const url = `${trimTrailingSlashes(baseUrl)}/models`;
 
     const data = await fetchModelsJson<{
       data?: { id: string; object?: string }[];
