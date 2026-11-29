@@ -1,4 +1,5 @@
 import type { ProviderStreamChunk } from '../types.js';
+import { assertOutputNotTruncated } from './request.js';
 
 export type AnthropicSseState = {
   currentEvent: string;
@@ -128,12 +129,14 @@ export function parseOpenAiSseLine(line: string): {
   const data = parsed as {
     error?: { message?: string };
     model?: string;
-    choices?: { delta?: { content?: string; reasoning_content?: string } }[];
+    choices?: { delta?: { content?: string; reasoning_content?: string }; finish_reason?: string | null }[];
   };
 
   if (data.error?.message) {
     return { error: data.error.message };
   }
+
+  assertOutputNotTruncated(data.choices?.[0]?.finish_reason);
 
   const result: { text?: string; reasoning?: string; model?: string } = {};
   if (data.model) result.model = data.model;
@@ -207,6 +210,12 @@ export function parseAnthropicSseLine(
       // Use default message
     }
     throw new Error(message);
+  }
+
+  if (state.currentEvent === 'message_delta') {
+    const data = parseAnthropicJsonPayload(payload) as { delta?: { stop_reason?: string | null } } | null;
+    assertOutputNotTruncated(data?.delta?.stop_reason);
+    return null;
   }
 
   if (state.currentEvent === 'message_stop') {

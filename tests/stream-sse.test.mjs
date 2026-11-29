@@ -624,3 +624,19 @@ test('Anthropic completeStream rejects a stream that closes without message_stop
     /Streaming response ended before completion/,
   );
 });
+
+test('parseOpenAiSseLine throws when finish_reason is length', () => {
+  assert.throws(
+    () => parseOpenAiSseLine('data: {"choices":[{"delta":{},"finish_reason":"length"}]}'),
+    /LLM output was truncated/,
+  );
+});
+
+test('parseAnthropicSseLine throws when message_delta stop_reason is max_tokens', () => {
+  const state = { currentEvent: '' };
+  assert.equal(parseAnthropicSseLine('event: message_delta', state), null);
+  assert.throws(
+    () => parseAnthropicSseLine('data: {"delta":{"stop_reason":"max_tokens"}}', state),
+    /LLM output was truncated/,
+  );
+});

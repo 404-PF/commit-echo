@@ -2,6 +2,15 @@ import type { ChatMessage } from '../types.js';
 
 export const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS = 30_000;
 
+export const OUTPUT_TRUNCATED_ERROR =
+  'LLM output was truncated because it reached the token limit; try again or raise the token limit.';
+
+export function assertOutputNotTruncated(stopReason: string | null | undefined): void {
+  if (stopReason === 'length' || stopReason === 'max_tokens') {
+    throw new Error(OUTPUT_TRUNCATED_ERROR);
+  }
+}
+
 export function trimTrailingSlashes(url: string): string {
   return url.replace(/\/+$/, '');
 }
