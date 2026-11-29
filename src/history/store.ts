@@ -501,74 +501,78 @@ export async function countEntries(): Promise<number> {
   return count;
 }
 
-/** Build a style profile from recent commit history entries. */
-export async function buildProfile(historySize: number): Promise<StyleProfile> {
-  const entries = await loadEntries(historySize);
+interface CommitMessageAnalysis {
+  firstLineLength: number;
+  prefix?: string;
+  hasScope: boolean;
+  hasBody: boolean;
+  imperativeSample: boolean;
+  imperative: boolean;
+  sentenceCase: boolean;
+}
 
-  if (entries.length === 0) {
-    return {
-      avgLength: 0,
-      commonPrefixes: [],
-      prefixRates: {},
-      imperativeRate: 0,
-      sentenceCaseRate: 0,
-      usesScopeRate: 0,
-      usesBodyRate: 0,
-      totalCommits: 0,
-    };
+const EMPTY_STYLE_PROFILE: StyleProfile = {
+  avgLength: 0,
+  commonPrefixes: [],
+  prefixRates: {},
+  imperativeRate: 0,
+  sentenceCaseRate: 0,
+  usesScopeRate: 0,
+  usesBodyRate: 0,
+  totalCommits: 0,
+};
+
+function analyzeCommitMessage(message: string): CommitMessageAnalysis {
+  const lines = message.split('\n');
+  const firstLine = lines[0];
+
+  const prefixMatch = firstLine.match(CONVENTIONAL_PREFIX_RE);
+  const verbMatch = firstLine.match(CONVENTIONAL_VERB_RE);
+  const verb = verbMatch?.[1] ?? /^\w+/.exec(firstLine)?.[0];
+
+  return {
+    firstLineLength: firstLine.length,
+    prefix: prefixMatch?.[1],
+    hasScope: Boolean(prefixMatch?.[2]),
+    hasBody: lines.length > 1 && lines.slice(1).some((l) => l.trim().length > 0),
+    imperativeSample: verb !== undefined,
+    imperative: verb !== undefined && !isDescriptiveVerb(verb),
+    sentenceCase: /^[A-Z]/.test(firstLine),
+  };
+}
+
+function aggregateProfile(records: CommitMessageAnalysis[]): StyleProfile {
+  if (records.length === 0) {
+    return { ...EMPTY_STYLE_PROFILE, commonPrefixes: [], prefixRates: {} };
   }
 
-  const totalLengths: number[] = [];
+  const total = records.length;
   const prefixCounts: Record<string, number> = {};
+  let totalLength = 0;
   let imperativeCount = 0;
   let imperativeSampleCount = 0;
   let sentenceCaseCount = 0;
   let scopeCount = 0;
   let bodyCount = 0;
 
-  for (const entry of entries) {
-    const lines = entry.message.split('\n');
-    const firstLine = lines[0];
-    totalLengths.push(firstLine.length);
-
-    const prefixMatch = firstLine.match(CONVENTIONAL_PREFIX_RE);
-    if (prefixMatch) {
-      const prefix = prefixMatch[1]!;
-      prefixCounts[prefix] = (prefixCounts[prefix] ?? 0) + 1;
-
-      if (prefixMatch[2]) {
-        scopeCount++;
-      }
+  for (const record of records) {
+    totalLength += record.firstLineLength;
+    if (record.prefix) {
+      prefixCounts[record.prefix] = (prefixCounts[record.prefix] ?? 0) + 1;
     }
-
-    if (lines.length > 1 && lines.slice(1).some((l) => l.trim().length > 0)) {
-      bodyCount++;
-    }
-
-    const verbMatch = firstLine.match(CONVENTIONAL_VERB_RE);
-    const verb = verbMatch?.[1] ?? /^\w+/.exec(firstLine)?.[0];
-    if (verb) {
-      imperativeSampleCount++;
-      if (!isDescriptiveVerb(verb)) {
-        imperativeCount++;
-      }
-    }
-
-    if (/^[A-Z]/.test(firstLine)) {
-      sentenceCaseCount++;
-    }
+    if (record.hasScope) scopeCount++;
+    if (record.hasBody) bodyCount++;
+    if (record.imperativeSample) imperativeSampleCount++;
+    if (record.imperative) imperativeCount++;
+    if (record.sentenceCase) sentenceCaseCount++;
   }
-
-  const avgLength = Math.round(totalLengths.reduce((a, b) => a + b, 0) / totalLengths.length);
 
   const sortedPrefixes = Object.entries(prefixCounts)
     .sort(([, a], [, b]) => b - a)
     .slice(0, 5);
 
-  const total = entries.length;
-
   return {
-    avgLength,
+    avgLength: Math.round(totalLength / total),
     commonPrefixes: sortedPrefixes.map(([p]) => p),
     prefixRates: Object.fromEntries(sortedPrefixes.map(([p, c]) => [p, c / total])),
     imperativeRate: imperativeSampleCount > 0 ? imperativeCount / imperativeSampleCount : 0,
@@ -577,6 +581,12 @@ export async function buildProfile(historySize: number): Promise<StyleProfile> {
     usesBodyRate: bodyCount / total,
     totalCommits: total,
   };
+}
+
+/** Build a style profile from recent commit history entries. */
+export async function buildProfile(historySize: number): Promise<StyleProfile> {
+  const entries = await loadEntries(historySize);
+  return aggregateProfile(entries.map((entry) => analyzeCommitMessage(entry.message)));
 }
 
 /** Format a style profile for CLI display. */
