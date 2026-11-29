@@ -5,6 +5,7 @@ import { platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { appendEntry } from '../dist/history/store.js';
+import { acquireHistoryLock } from '../dist/history/lock.js';
 
 function configDirFor(home) {
   return platform() === 'darwin'
@@ -114,6 +115,22 @@ test('appendEntry serializes concurrent writes when taking over a stale lock', a
     restoreEnv('HOME', originalHome);
     restoreEnv('APPDATA', originalAppData);
     restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('history lock release reports a lease lost to another writer', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-lease-'));
+  const historyPath = join(home, 'history.jsonl');
+  const lockPath = `${historyPath}.lock`;
+
+  try {
+    const release = await acquireHistoryLock(historyPath);
+    await writeFile(lockPath, 'other-owner');
+
+    await assert.rejects(release(), /lease was lost/);
+    assert.equal(await readFile(lockPath, 'utf-8'), 'other-owner');
+  } finally {
     await rm(home, { recursive: true, force: true });
   }
 });
