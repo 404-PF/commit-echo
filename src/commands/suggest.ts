@@ -25,7 +25,7 @@ import {
 
 import { assertApiKeyAvailable, generateSuggestions, generateSuggestionsStream } from '../llm/client.js';
 
-import { parseSuggestions, resolvePrompts, truncateDiff } from '../llm/prompt.js';
+import { NO_SUGGESTIONS_ERROR, resolvePrompts, toSuggestions, truncateDiff } from '../llm/prompt.js';
 
 import { appendEntry, buildProfile, formatProfile } from '../history/store.js';
 
@@ -240,14 +240,6 @@ type GenerationOutcome =
   | { ok: true; suggestions: Suggestion[]; model: string; truncation?: TruncationInfo }
   | { ok: false };
 
-function toSuggestions(parsed: { message: string; body?: string }[]): Suggestion[] {
-  return parsed.map((p, i) => ({
-    index: i + 1,
-    message: p.message,
-    body: p.body,
-  }));
-}
-
 async function generateStreamingSuggestions(
   config: Config,
   diff: string,
@@ -305,9 +297,9 @@ async function generateStreamingSuggestions(
   }
   process.stdout.write('\n\n');
 
-  const suggestions = toSuggestions(parseSuggestions(accumulated));
+  const suggestions = toSuggestions(accumulated);
   if (suggestions.length === 0) {
-    outro(pc.red('Could not parse any suggestions from LLM response. The model may need a different prompt format.'));
+    outro(pc.red(NO_SUGGESTIONS_ERROR));
     return { ok: false };
   }
 

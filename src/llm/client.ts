@@ -1,7 +1,7 @@
-import type { Config, Provider, Suggestion, StyleProfile, TruncationInfo } from '../types.js';
+import type { ChatMessage, Config, Provider, Suggestion, StyleProfile, TruncationInfo } from '../types.js';
 import { CUSTOM_API_KEY_ENV, CUSTOM_PROVIDER_KEY, getProviderInfo } from '../providers/index.js';
 import { complete, completeStream } from '../providers/index.js';
-import { resolvePrompts, parseSuggestions, truncateDiff } from './prompt.js';
+import { resolvePrompts, toSuggestions, NO_SUGGESTIONS_ERROR, truncateDiff } from './prompt.js';
 import { buildProfile, formatProfile } from '../history/store.js';
 import { getBranchName, getLastCommitMessage } from '../git/diff.js';
 
@@ -33,19 +33,20 @@ export function assertApiKeyAvailable(config: Config): string {
   return apiKey;
 }
 
-export async function generateSuggestions(
+const SUGGESTION_TEMPERATURE = 0.7;
+const SUGGESTION_MAX_TOKENS = 1024;
+
+async function prepareSuggestionRequest(
   config: Config,
   diff: string,
   profileParam?: StyleProfile,
   apiKeyParam?: string,
-  precomputedTruncation?: TruncationInfo,
-  signal?: AbortSignal,
   cwdParam = process.cwd(),
 ): Promise<{
-  suggestions: Suggestion[];
   profile: StyleProfile;
-  model: string;
-  truncation?: TruncationInfo;
+  truncation: TruncationInfo;
+  messages: ChatMessage[];
+  apiKey: string;
 }> {
   const profile = profileParam ?? (await buildProfile(config.historySize));
 
@@ -66,28 +67,52 @@ export async function generateSuggestions(
 
   const apiKey = apiKeyParam ?? assertApiKeyAvailable(config);
 
-  const result = await complete(config.provider, config.baseUrl, {
-    model: config.model,
+  return {
+    profile,
+    truncation,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
     ],
-    temperature: 0.7,
-    maxTokens: 1024,
+    apiKey,
+  };
+}
+
+export async function generateSuggestions(
+  config: Config,
+  diff: string,
+  profileParam?: StyleProfile,
+  apiKeyParam?: string,
+  precomputedTruncation?: TruncationInfo,
+  signal?: AbortSignal,
+  cwdParam = process.cwd(),
+): Promise<{
+  suggestions: Suggestion[];
+  profile: StyleProfile;
+  model: string;
+  truncation?: TruncationInfo;
+}> {
+  const { profile, truncation, messages, apiKey } = await prepareSuggestionRequest(
+    config,
+    diff,
+    profileParam,
+    apiKeyParam,
+    cwdParam,
+  );
+
+  const result = await complete(config.provider, config.baseUrl, {
+    model: config.model,
+    messages,
+    temperature: SUGGESTION_TEMPERATURE,
+    maxTokens: SUGGESTION_MAX_TOKENS,
     apiKey,
     signal,
   });
 
-  const parsed = parseSuggestions(result.content);
-
-  const suggestions: Suggestion[] = parsed.map((p, i) => ({
-    index: i + 1,
-    message: p.message,
-    body: p.body,
-  }));
+  const suggestions = toSuggestions(result.content);
 
   if (suggestions.length === 0) {
-    throw new Error('Could not parse any suggestions from LLM response. The model may need a different prompt format.');
+    throw new Error(NO_SUGGESTIONS_ERROR);
   }
 
   return {
@@ -119,24 +144,13 @@ export async function* generateSuggestionsStream(
   precomputedTruncation?: TruncationInfo,
   cwdParam = process.cwd(),
 ): AsyncGenerator<SuggestionStreamEvent> {
-  const profile = profileParam ?? (await buildProfile(config.historySize));
-
-  const { diff: truncatedDiff, info: truncation } = truncateDiff(diff, config.maxDiffSize);
-
-  const branch = getBranchName(cwdParam);
-  const profileStr = formatProfile(profile);
-  const message = getLastCommitMessage(cwdParam);
-
-  const vars = {
-    diff: truncatedDiff,
-    profile: profileStr,
-    branch,
-    message,
-  };
-
-  const [systemPrompt, userPrompt] = await resolvePrompts(profile, vars, config);
-
-  const apiKey = apiKeyParam ?? assertApiKeyAvailable(config);
+  const { truncation, messages, apiKey } = await prepareSuggestionRequest(
+    config,
+    diff,
+    profileParam,
+    apiKeyParam,
+    cwdParam,
+  );
 
   yield {
     kind: 'meta',
@@ -148,12 +162,9 @@ export async function* generateSuggestionsStream(
     config.baseUrl,
     {
       model: config.model,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.7,
-      maxTokens: 1024,
+      messages,
+      temperature: SUGGESTION_TEMPERATURE,
+      maxTokens: SUGGESTION_MAX_TOKENS,
       apiKey,
     },
     provider,

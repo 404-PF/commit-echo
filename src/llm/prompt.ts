@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import type { StyleProfile, ChatMessage, TruncationInfo, Config } from '../types.js';
+import type { StyleProfile, ChatMessage, TruncationInfo, Config, Suggestion } from '../types.js';
 
 function buildStyleGuidance(profile: StyleProfile): string {
   if (profile.totalCommits === 0) {
@@ -392,4 +392,15 @@ export function parseSuggestions(content: string, count: number = 3): { message:
   }
 
   return suggestions.slice(0, count);
+}
+
+export const NO_SUGGESTIONS_ERROR =
+  'Could not parse any suggestions from LLM response. The model may need a different prompt format.';
+
+export function toSuggestions(content: string): Suggestion[] {
+  return parseSuggestions(content).map((p, i) => ({
+    index: i + 1,
+    message: p.message,
+    body: p.body,
+  }));
 }
