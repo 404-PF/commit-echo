@@ -1,4 +1,4 @@
-import { readFile, open, unlink, rename } from 'node:fs/promises';
+import { readFile, open, unlink, rename, link } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 
@@ -7,6 +7,7 @@ const HISTORY_LOCK_STALE_MS = 60_000;
 const HISTORY_LOCK_TIMEOUT_MS = HISTORY_LOCK_STALE_MS + 10_000;
 const HISTORY_LOCK_HEARTBEAT_MS = 15_000;
 const HISTORY_LOCK_TAKEOVER_SUFFIX = '.takeover';
+const HISTORY_LOCK_LEASE_LOST_MESSAGE = 'Commit history lock lease was lost while updating history';
 
 function hasErrorCode(error: unknown, code: string): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
@@ -40,7 +41,7 @@ function maintainHistoryLockLease(lock: FileHandle): () => Promise<void> {
     clearInterval(heartbeat);
     await renewal;
     if (renewalError !== undefined) {
-      throw new Error('Commit history lock lease was lost while updating history', { cause: renewalError });
+      throw new Error(HISTORY_LOCK_LEASE_LOST_MESSAGE, { cause: renewalError });
     }
   };
 }
@@ -60,14 +61,20 @@ async function readHistoryLockSnapshot(lockPath: string): Promise<HistoryLockSna
   }
 }
 
-async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<void> {
+// `link` fails if a new writer already holds lockPath, so their lock is never clobbered.
+async function restoreDetachedHistoryLock(detachedPath: string, lockPath: string): Promise<void> {
+  await link(detachedPath, lockPath).catch(() => {});
+  await unlink(detachedPath).catch(() => {});
+}
+
+async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<boolean> {
   const releasePath = `${lockPath}.release.${ownerToken}`;
   try {
     const lockSnapshot = await readHistoryLockSnapshot(lockPath);
-    if (lockSnapshot.ownerToken !== ownerToken) return;
+    if (lockSnapshot.ownerToken !== ownerToken) return false;
 
     const recheck = await readHistoryLockSnapshot(lockPath);
-    if (recheck.ownerToken !== ownerToken) return;
+    if (recheck.ownerToken !== ownerToken) return false;
 
     // Atomically detach the lock from its path so no new writer can acquire it
     // while we verify ownership. This closes the race where a stale takeover
@@ -76,16 +83,17 @@ async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<
     try {
       const content = await readFile(releasePath, 'utf-8');
       if (content !== ownerToken) {
-        // Detached someone else's lock — restore it.
-        await rename(releasePath, lockPath).catch(() => {});
-        return;
+        await restoreDetachedHistoryLock(releasePath, lockPath);
+        return false;
       }
       await unlink(releasePath);
     } catch {
       // File already gone — fine.
     }
+    return true;
   } catch (error) {
     if (!hasErrorCode(error, 'ENOENT')) throw error;
+    return false;
   }
 }
 
@@ -146,15 +154,13 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
         const staleRemovalPath = `${lockPath}.stale-removal.${randomUUID()}`;
         await rename(lockPath, staleRemovalPath);
         try {
-          const detached = await open(staleRemovalPath, 'r');
-          const [content, detachedStats] = await Promise.all([detached.readFile('utf-8'), detached.stat()]);
-          await detached.close();
-          const stillStale = Date.now() - detachedStats.mtimeMs > HISTORY_LOCK_STALE_MS;
-          if (content === lockSnapshot.ownerToken && stillStale) {
+          const detachedSnapshot = await readHistoryLockSnapshot(staleRemovalPath);
+          const stillStale = Date.now() - detachedSnapshot.mtimeMs > HISTORY_LOCK_STALE_MS;
+          if (detachedSnapshot.ownerToken === lockSnapshot.ownerToken && stillStale) {
             await unlink(staleRemovalPath);
           } else {
             // The owner renewed or a new writer took the lock after our check — restore it.
-            await rename(staleRemovalPath, lockPath).catch(() => {});
+            await restoreDetachedHistoryLock(staleRemovalPath, lockPath);
           }
         } catch {
           // File already gone — fine.
@@ -203,8 +209,9 @@ export async function acquireHistoryLock(historyPath: string): Promise<() => Pro
           leaseError = error;
         }
         await lock.close();
-        await removeHistoryLock(lockPath, ownerToken);
+        const released = await removeHistoryLock(lockPath, ownerToken);
         if (leaseError !== undefined) throw leaseError;
+        if (!released) throw new Error(HISTORY_LOCK_LEASE_LOST_MESSAGE);
       };
     } catch (error) {
       if (!isRetryableHistoryLockError(error)) throw error;
