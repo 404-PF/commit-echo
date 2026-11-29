@@ -37,6 +37,14 @@ export const CONFIG_ENV_VARS = [
 ] as const;
 
 /**
+ * Returns the value if it is a positive integer number, otherwise undefined.
+ * Callers convert strings (env vars, CLI input) before calling.
+ */
+export function parsePositiveInteger(raw: unknown): number | undefined {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? raw : undefined;
+}
+
+/**
  * Read a positive integer from an environment variable.
  * Returns the parsed integer if valid, undefined if unset, or throws if invalid.
  */
@@ -44,25 +52,26 @@ function readPositiveIntegerEnvVar(envVar: string): number | undefined {
   const raw = process.env[envVar];
   if (raw === undefined) return undefined;
 
-  const parsed = Number(raw);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
+  const parsed = parsePositiveInteger(Number(raw));
+  if (parsed === undefined) {
     throw new Error(`Invalid ${envVar} environment variable. Expected a positive integer, got: ${raw}`);
   }
   return parsed;
 }
 
-// Missing size settings keep defaults; malformed explicit values are rejected
+// Missing size settings stay undefined (callers apply defaults); malformed explicit values are rejected
 // so runtime prompt and diff paths never receive unsafe limits.
 function readPositiveIntegerConfigValue(
   value: unknown,
   name: 'historySize' | 'maxDiffSize',
-  defaultValue: number,
   configPath: string,
-): number {
-  if (value === undefined) return defaultValue;
-  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
-
-  throw new Error(`Invalid ${name} in config file: ${configPath}. Expected a positive integer.`);
+): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = parsePositiveInteger(value);
+  if (parsed === undefined) {
+    throw new Error(`Invalid ${name} in config file: ${configPath}. Expected a positive integer.`);
+  }
+  return parsed;
 }
 
 export function getConfigDir(): string {
@@ -110,14 +119,8 @@ async function readConfigFile(): Promise<Partial<Config>> {
 function normalizeRawConfig(parsed: Partial<Config>, configPath: string): Partial<Config> {
   return {
     ...parsed,
-    historySize:
-      parsed.historySize === undefined
-        ? undefined
-        : readPositiveIntegerConfigValue(parsed.historySize, 'historySize', DEFAULT_HISTORY_SIZE, configPath),
-    maxDiffSize:
-      parsed.maxDiffSize === undefined
-        ? undefined
-        : readPositiveIntegerConfigValue(parsed.maxDiffSize, 'maxDiffSize', DEFAULT_MAX_DIFF_SIZE, configPath),
+    historySize: readPositiveIntegerConfigValue(parsed.historySize, 'historySize', configPath),
+    maxDiffSize: readPositiveIntegerConfigValue(parsed.maxDiffSize, 'maxDiffSize', configPath),
   };
 }
 
@@ -189,12 +192,8 @@ export function loadConfig(): Promise<Config> {
     const envHistorySize = readPositiveIntegerEnvVar('COMMIT_ECHO_HISTORY_SIZE');
     const envMaxDiffSize = readPositiveIntegerEnvVar('COMMIT_ECHO_MAX_DIFF_SIZE');
 
-    const historySize =
-      envHistorySize ??
-      readPositiveIntegerConfigValue(parsed.historySize, 'historySize', DEFAULT_HISTORY_SIZE, configPath);
-    const maxDiffSize =
-      envMaxDiffSize ??
-      readPositiveIntegerConfigValue(parsed.maxDiffSize, 'maxDiffSize', DEFAULT_MAX_DIFF_SIZE, configPath);
+    const historySize = envHistorySize ?? parsed.historySize ?? DEFAULT_HISTORY_SIZE;
+    const maxDiffSize = envMaxDiffSize ?? parsed.maxDiffSize ?? DEFAULT_MAX_DIFF_SIZE;
 
     const envBaseUrl = process.env['COMMIT_ECHO_BASE_URL'];
     const baseUrl = (envBaseUrl ?? parsed.baseUrl)?.trim();

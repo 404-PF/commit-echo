@@ -4,7 +4,7 @@ import pc from 'picocolors';
 
 import type { Config, Provider, StyleProfile, Suggestion, TruncationInfo } from '../types.js';
 
-import { loadOrPromptConfig } from '../config/store.js';
+import { loadOrPromptConfig, parsePositiveInteger } from '../config/store.js';
 
 import {
   checkGitRepo,
@@ -376,8 +376,8 @@ export async function suggestCommand(
   }
 
   if (options.maxDiffSize) {
-    const parsed = Number(options.maxDiffSize);
-    if (!Number.isInteger(parsed) || parsed <= 0) {
+    const parsed = parsePositiveInteger(Number(options.maxDiffSize));
+    if (parsed === undefined) {
       outro(pc.red('Invalid --max-diff-size value. Expected a positive integer.'));
       process.exitCode = 1;
       return false;
