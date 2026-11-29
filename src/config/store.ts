@@ -48,8 +48,13 @@ export function parsePositiveInteger(raw: unknown): number | undefined {
  * Read a positive integer from an environment variable.
  * Returns the parsed integer if valid, undefined if unset, or throws if invalid.
  */
+// Empty or whitespace-only values (e.g. unset CI secrets exported as "") are treated as unset.
+function envValue(name: string): string | undefined {
+  return process.env[name]?.trim() || undefined;
+}
+
 function readPositiveIntegerEnvVar(envVar: string): number | undefined {
-  const raw = process.env[envVar];
+  const raw = envValue(envVar);
   if (raw === undefined) return undefined;
 
   const parsed = parsePositiveInteger(Number(raw));
@@ -195,7 +200,7 @@ export function loadConfig(): Promise<Config> {
     const historySize = envHistorySize ?? parsed.historySize ?? DEFAULT_HISTORY_SIZE;
     const maxDiffSize = envMaxDiffSize ?? parsed.maxDiffSize ?? DEFAULT_MAX_DIFF_SIZE;
 
-    const envBaseUrl = process.env['COMMIT_ECHO_BASE_URL'];
+    const envBaseUrl = envValue('COMMIT_ECHO_BASE_URL');
     const baseUrl = (envBaseUrl ?? parsed.baseUrl)?.trim();
     if (baseUrl) {
       const baseUrlError = getBaseUrlError(baseUrl);
@@ -206,15 +211,15 @@ export function loadConfig(): Promise<Config> {
     }
 
     return {
-      provider: (process.env['COMMIT_ECHO_PROVIDER'] ?? parsed.provider ?? '').trim(),
-      model: (process.env['COMMIT_ECHO_MODEL'] ?? parsed.model ?? '').trim(),
+      provider: (envValue('COMMIT_ECHO_PROVIDER') ?? parsed.provider ?? '').trim(),
+      model: (envValue('COMMIT_ECHO_MODEL') ?? parsed.model ?? '').trim(),
       baseUrl,
-      apiKey: (process.env['COMMIT_ECHO_API_KEY'] ?? parsed.apiKey)?.trim(),
+      apiKey: (envValue('COMMIT_ECHO_API_KEY') ?? parsed.apiKey)?.trim(),
       historySize,
       maxDiffSize,
       systemPromptTemplate: parsed.systemPromptTemplate,
       userPromptTemplate: parsed.userPromptTemplate,
-      templatePath: (process.env['COMMIT_ECHO_TEMPLATE_PATH'] ?? parsed.templatePath)?.trim() || undefined,
+      templatePath: (envValue('COMMIT_ECHO_TEMPLATE_PATH') ?? parsed.templatePath)?.trim() || undefined,
     };
   })();
 
