@@ -283,22 +283,19 @@ function generateZshScript(): string {
   const commands = SUBCOMMANDS.map((s) => `    '${s.name}:${zshEscape(s.description)}'`).join(' \\\n');
   // Global flags available before any subcommand. Zsh supports multiple specs
   // per option, so short and long forms can be listed together: `-y[...]:--yes`.
-  const globalArgs = GLOBAL_OPTIONS.flatMap((o) => {
-    const specs = [`    '${o.flag}[${zshEscape(o.description)}]'`];
-    if (o.short) specs.push(`    '${o.short}[${zshEscape(o.description)}]'`);
-    return specs;
-  }).join(' \\\n');
+  const globalArgs = GLOBAL_OPTIONS.flatMap((o) =>
+    allFlags(o).map((f) => `    '${f}[${zshEscape(o.description)}]'`),
+  ).join(' \\\n');
 
   // Per-subcommand _arguments block (emitted into the `args` state below).
   const subcommandBlocks = SUBCOMMANDS.map((s) => {
     const optionLines = s.options
-      .map((o) => {
+      .flatMap((o) => {
         const valuePart = o.value ? `:${o.value}:` : '';
-        if (o.short) {
-          const shortValuePart = o.value ? `:${o.value}:` : '';
-          return `            '${o.short}[${zshEscape(o.description)}]${shortValuePart}' \\\n            '${o.flag}[${zshEscape(o.description)}]${valuePart}' \\`;
-        }
-        return `            '${o.flag}[${zshEscape(o.description)}]${valuePart}' \\`;
+        // Short form is emitted before the long form here.
+        return allFlags(o)
+          .reverse()
+          .map((f) => `            '${f}[${zshEscape(o.description)}]${valuePart}' \\`);
       })
       .join('\n');
     // The completion subcommand takes a positional shell argument.
@@ -374,11 +371,9 @@ function generateFishScript(): string {
   const subcommandList = joinContinuationLines(SUBCOMMANDS.map((s) => String.raw`    "${s.name}\t${s.description}"`));
 
   const optionCases = SUBCOMMANDS.map((s) => {
-    const rawOptionLines = s.options.flatMap((o) => {
-      const lines = [String.raw`        "${o.flag}\t${o.description}"`];
-      if (o.short) lines.push(String.raw`        "${o.short}\t${o.description}"`);
-      return lines;
-    });
+    const rawOptionLines = s.options.flatMap((o) =>
+      allFlags(o).map((f) => String.raw`        "${f}\t${o.description}"`),
+    );
     // The completion subcommand offers shell names as positional completions.
     if (s.name === 'completion') {
       for (const sh of VALID_SHELLS) {
@@ -391,11 +386,9 @@ function generateFishScript(): string {
 ${joined}`;
   }).join('\n');
 
-  const globalFishOptsLines = GLOBAL_OPTIONS.flatMap((o) => {
-    const lines = [String.raw`        "${o.flag}\t${o.description}"`];
-    if (o.short) lines.push(String.raw`        "${o.short}\t${o.description}"`);
-    return lines;
-  });
+  const globalFishOptsLines = GLOBAL_OPTIONS.flatMap((o) =>
+    allFlags(o).map((f) => String.raw`        "${f}\t${o.description}"`),
+  );
   const globalFishOpts = joinContinuationLines(globalFishOptsLines);
 
   // Value-taking flags, with their short forms (if any) and the glued
