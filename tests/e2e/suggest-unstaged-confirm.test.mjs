@@ -127,3 +127,16 @@ test('suggest --auto allows unstaged changes for noninteractive dry runs', async
   // Ignore Git CRLF warnings on Windows
   assert.equal(result.stderr.replace(/warning:.*CRLF.*\n/g, ''), '');
 });
+
+test('suggest --yes refuses unstaged changes before any LLM call', async (t) => {
+  const fixture = await setupFixture(t, 'commit-echo-unstaged-yes-llm-');
+  await writeFile(join(fixture.repo, 'secrets.env'), 'API_TOKEN=supersecret123\n', 'utf8');
+  const result = await runSuggest(['--yes'], fixture);
+
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /Auto mode requires staged changes/);
+  assert.doesNotMatch(result.stdout, /API key/i);
+  assert.doesNotMatch(result.stdout, /No staged changes found\. Use unstaged changes/);
+  // Ignore Git CRLF warnings on Windows
+  assert.equal(result.stderr.replace(/warning:.*CRLF.*\n/g, ''), '');
+});
