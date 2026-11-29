@@ -9,6 +9,7 @@ import {
   getBaseUrlError,
   loadConfig,
   loadRawConfig,
+  parsePositiveInteger,
   saveConfig,
 } from '../config/store.js';
 import { CUSTOM_PROVIDER_KEY, getProviderInfo, getValidProviderKeys } from '../providers/index.js';
@@ -103,8 +104,8 @@ function parseConfigSetValue<K extends ConfigSetKey>(key: K, rawValue: string): 
     return rawValue as ConfigSetValueMap[K];
   }
 
-  const value = Number(rawValue);
-  if (!Number.isInteger(value) || value <= 0) {
+  const value = parsePositiveInteger(Number(rawValue));
+  if (value === undefined) {
     throw new Error(`${key} must be a positive integer.`);
   }
 
