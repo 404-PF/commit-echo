@@ -16,6 +16,7 @@ import {
   loadRawConfig,
   DEFAULT_HISTORY_SIZE,
   DEFAULT_MAX_DIFF_SIZE,
+  getBaseUrlError,
 } from '../config/store.js';
 import type { Config } from '../types.js';
 import { getAvailableTemplateVars } from '../llm/prompt.js';
@@ -170,11 +171,7 @@ async function promptProvider(existingConfig: Config | null): Promise<ProviderSe
       initialValue: existingConfig?.baseUrl,
       validate: (value) => {
         if (!value) return 'Base URL is required';
-        try {
-          new URL(value);
-        } catch {
-          return 'Invalid URL format';
-        }
+        return getBaseUrlError(value);
       },
     });
     if (isCancel(urlResult)) return null;

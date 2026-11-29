@@ -327,6 +327,39 @@ test('invalid COMMIT_ECHO_MAX_DIFF_SIZE env var throws', async () => {
   });
 });
 
+test('invalid COMMIT_ECHO_BASE_URL env var throws when it is plain http for a non-local host', async () => {
+  await withTempConfig(async (configPath) => {
+    await writeConfig(configPath, {
+      provider: 'openai',
+      model: 'gpt-4.1',
+    });
+
+    await assert.rejects(loadConfig(), (error) => {
+      assert.equal(error instanceof Error, true);
+      assert.match(error.message, /COMMIT_ECHO_BASE_URL/);
+      assert.match(error.message, /https:\/\//);
+      return true;
+    });
+  }, {
+    COMMIT_ECHO_BASE_URL: 'http://api.example.com/v1',
+  });
+});
+
+test('COMMIT_ECHO_BASE_URL allows plain http for localhost', async () => {
+  await withTempConfig(async (configPath) => {
+    await writeConfig(configPath, {
+      provider: 'openai',
+      model: 'gpt-4.1',
+    });
+
+    const config = await loadConfig();
+
+    assert.equal(config.baseUrl, 'http://127.0.0.1:11434/v1');
+  }, {
+    COMMIT_ECHO_BASE_URL: 'http://127.0.0.1:11434/v1',
+  });
+});
+
 test('env var zero for numeric option throws', async () => {
   await withTempConfig(async (configPath) => {
     await writeConfig(configPath, {

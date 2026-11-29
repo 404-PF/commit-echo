@@ -6,6 +6,7 @@ import {
   configExists,
   DEFAULT_HISTORY_SIZE,
   DEFAULT_MAX_DIFF_SIZE,
+  getBaseUrlError,
   loadConfig,
   loadRawConfig,
   saveConfig,
@@ -64,12 +65,11 @@ function parseConfigSetValue<K extends ConfigSetKey>(key: K, rawValue: string): 
       return undefined as ConfigSetValueMap[K];
     }
 
-    try {
-      const url = new URL(rawValue);
-      return normalizeBaseUrl(url.toString()) as ConfigSetValueMap[K];
-    } catch {
-      throw new Error('baseUrl must be a valid URL.');
+    const baseUrlError = getBaseUrlError(rawValue);
+    if (baseUrlError) {
+      throw new Error(baseUrlError);
     }
+    return normalizeBaseUrl(new URL(rawValue).toString()) as ConfigSetValueMap[K];
   }
 
   if (key === 'templatePath') {
