@@ -68,25 +68,18 @@ export async function* streamSseResponse(
 
       for (const line of lines) {
         const result = parseLine(line);
-        if (result === SSE_STREAM_END) {
-          await reader.cancel();
-          cancelled = true;
-          completed = true;
-          return;
-        }
-        if (Array.isArray(result)) {
-          for (const chunk of result) {
-            if (chunk === SSE_STREAM_END) {
-              await reader.cancel();
-              cancelled = true;
-              completed = true;
-              return;
-            }
-            yield chunk;
+        const chunks: (ProviderStreamChunk | typeof SSE_STREAM_END | null)[] = Array.isArray(result)
+          ? result
+          : [result];
+        for (const chunk of chunks) {
+          if (chunk === SSE_STREAM_END) {
+            await reader.cancel();
+            cancelled = true;
+            completed = true;
+            return;
           }
-          continue;
+          if (chunk) yield chunk;
         }
-        if (result) yield result;
       }
 
       if (done) {
@@ -154,6 +147,17 @@ export function parseOpenAiSseLine(line: string): {
 
   return result;
 }
+function parseAnthropicJsonPayload(payload: string): object | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    throw new Error('Malformed Anthropic SSE data: invalid JSON');
+  }
+  if (!parsed || typeof parsed !== 'object') return null;
+  return parsed;
+}
+
 /**
  * Parse a single Anthropic SSE line. Call repeatedly for each line in a batch,
  * passing shared `state` to track event types across event/data line pairs.
@@ -175,16 +179,9 @@ export function parseAnthropicSseLine(
   const payload = trimmed.slice(5).trim();
 
   if (state.currentEvent === 'message_start') {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(payload);
-    } catch {
-      throw new Error('Malformed Anthropic SSE data: invalid JSON');
-    }
+    const data = parseAnthropicJsonPayload(payload) as { message?: { model?: string } } | null;
+    if (!data) return null;
 
-    if (!parsed || typeof parsed !== 'object') return null;
-
-    const data = parsed as { message?: { model?: string } };
     if (data.message?.model) {
       return { kind: 'model', model: data.message.model };
     }
@@ -192,16 +189,9 @@ export function parseAnthropicSseLine(
   }
 
   if (state.currentEvent === 'content_block_delta') {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(payload);
-    } catch {
-      throw new Error('Malformed Anthropic SSE data: invalid JSON');
-    }
+    const data = parseAnthropicJsonPayload(payload) as { delta?: { text?: string } } | null;
+    if (!data) return null;
 
-    if (!parsed || typeof parsed !== 'object') return null;
-
-    const data = parsed as { delta?: { text?: string } };
     if (data.delta?.text) {
       return { kind: 'text', text: data.delta.text };
     }
