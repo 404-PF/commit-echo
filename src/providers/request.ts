@@ -210,6 +210,25 @@ export async function readErrorBodyWithTimeout(
   }
 }
 
+export async function fetchModelsJson<T>(url: string, headers: Record<string, string>, label: string): Promise<T> {
+  const controller = new AbortController();
+  const response = await fetchWithTimeout(
+    url,
+    { headers },
+    `${label} request`,
+    DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+    controller,
+    undefined,
+    false,
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch models (${response.status}): ${response.statusText}`);
+  }
+
+  return readResponseJsonWithTimeout<T>(response, controller, `${label} response`);
+}
+
 export async function readResponseJsonWithTimeout<T>(
   response: Response,
   controller: AbortController,

@@ -1,6 +1,7 @@
 import type { ChatParams, ChatResult, Provider } from '../types.js';
 import {
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+  fetchModelsJson,
   fetchWithTimeout,
   readErrorBodyWithTimeout,
   readResponseJsonWithTimeout,
@@ -73,30 +74,11 @@ export class CohereProvider implements Provider {
   }
 
   async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
-    const controller = new AbortController();
     const url = `${baseUrl.replace(/\/+$/, '')}/models`;
 
-    const response = await fetchWithTimeout(
-      url,
-      {
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-        },
-      },
-      'Cohere model request',
-      DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-      controller,
-      undefined,
-      false,
-    );
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch models (${response.status}): ${response.statusText}`);
-    }
-
-    const data = await readResponseJsonWithTimeout<{
+    const data = await fetchModelsJson<{
       models?: { name?: string; id?: string }[];
-    }>(response, controller, 'Cohere model response');
+    }>(url, { Authorization: `Bearer ${apiKey}` }, 'Cohere model');
 
     if (!Array.isArray(data.models)) {
       throw new Error('Cohere model response did not include a models array.');
