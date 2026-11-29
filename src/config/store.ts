@@ -45,14 +45,17 @@ export function parsePositiveInteger(raw: unknown): number | undefined {
 }
 
 /**
- * Read a positive integer from an environment variable.
- * Returns the parsed integer if valid, undefined if unset, or throws if invalid.
+ * Read an environment variable as a trimmed string.
+ * Empty or whitespace-only values (e.g. unset CI secrets exported as "") are treated as unset.
  */
-// Empty or whitespace-only values (e.g. unset CI secrets exported as "") are treated as unset.
 function envValue(name: string): string | undefined {
   return process.env[name]?.trim() || undefined;
 }
 
+/**
+ * Read a positive integer from an environment variable.
+ * Returns the parsed integer if valid, undefined if unset, or throws if invalid.
+ */
 function readPositiveIntegerEnvVar(envVar: string): number | undefined {
   const raw = envValue(envVar);
   if (raw === undefined) return undefined;
