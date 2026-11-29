@@ -3,10 +3,15 @@ import type { ChatMessage } from '../types.js';
 export const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS = 30_000;
 
 export const OUTPUT_TRUNCATED_ERROR =
-  'LLM output was truncated because it reached the token limit; try again or raise the token limit.';
+  'LLM output was truncated because it reached the token limit; the suggestion is incomplete.';
 
 export function assertOutputNotTruncated(stopReason: string | null | undefined): void {
-  if (stopReason === 'length' || stopReason === 'max_tokens') {
+  if (
+    stopReason === 'length' ||
+    stopReason === 'max_tokens' ||
+    stopReason === 'MAX_TOKENS' ||
+    stopReason === 'model_context_window_exceeded'
+  ) {
     throw new Error(OUTPUT_TRUNCATED_ERROR);
   }
 }

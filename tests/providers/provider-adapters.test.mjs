@@ -612,6 +612,52 @@ test('OpenAICompatibleProvider complete rejects responses truncated at the token
   );
 });
 
+test('CohereProvider complete rejects responses truncated at the token limit', async (t) => {
+  const provider = new CohereProvider();
+
+  mockFetch(t, async () => {
+    return new Response(JSON.stringify({ text: 'feat: add thing\n\n- partial', finish_reason: 'MAX_TOKENS' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+
+  await assert.rejects(
+    provider.complete({
+      model: 'command-test',
+      messages: [{ role: 'user', content: 'hi' }],
+      apiKey: 'test-key',
+      baseUrl: 'https://cohere.example.com/v1',
+    }),
+    /LLM output was truncated/,
+  );
+});
+
+test('AnthropicProvider complete rejects responses cut off by the context window', async (t) => {
+  const provider = new AnthropicProvider();
+
+  mockFetch(t, async () => {
+    return new Response(
+      JSON.stringify({
+        content: [{ type: 'text', text: 'feat: add thing\n\n- partial' }],
+        model: 'claude-test',
+        stop_reason: 'model_context_window_exceeded',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  });
+
+  await assert.rejects(
+    provider.complete({
+      model: 'claude-test',
+      messages: [{ role: 'user', content: 'hi' }],
+      apiKey: 'test-key',
+      baseUrl: 'https://anthropic.example.com/v1',
+    }),
+    /LLM output was truncated/,
+  );
+});
+
 test('AnthropicProvider complete rejects responses truncated at the token limit', async (t) => {
   const provider = new AnthropicProvider();
 
