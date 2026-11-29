@@ -43,6 +43,9 @@ type ConfigSetValueMap = Pick<Config, ConfigSetKey>;
 
 const NUMERIC_CONFIG_KEYS = new Set<ConfigSetKey>(['historySize', 'maxDiffSize']);
 
+const CUSTOM_BASE_URL_REQUIRED_MESSAGE =
+  'Custom provider requires a configured baseUrl (run `config set baseUrl <url>` or set COMMIT_ECHO_BASE_URL).';
+
 function isConfigSetKey(key: string): key is ConfigSetKey {
   return CONFIG_SET_KEYS.includes(key as ConfigSetKey);
 }
@@ -152,18 +155,11 @@ function updateConfigFromRawValue(config: Config, key: ConfigSetKey, rawValue: s
     const rawEnvBaseUrl = process.env['COMMIT_ECHO_BASE_URL'];
     const envBaseUrl = rawEnvBaseUrl?.trim();
     // loadConfig() applies the override with ?? before trimming, so an explicitly
-    // set blank value wins over the stored endpoint at runtime. Reject it here to
-    // match what the running config would actually use.
-    if (rawEnvBaseUrl !== undefined && !envBaseUrl) {
-      throw new Error(
-        'Custom provider requires a configured baseUrl (run `config set baseUrl <url>` or set COMMIT_ECHO_BASE_URL).',
-      );
-    }
+    // set blank value wins over the stored endpoint at runtime. The check below
+    // rejects it to match what the running config would actually use.
     const effectiveBaseUrl = envBaseUrl || updatedConfig.baseUrl?.trim();
-    if (!effectiveBaseUrl) {
-      throw new Error(
-        'Custom provider requires a configured baseUrl (run `config set baseUrl <url>` or set COMMIT_ECHO_BASE_URL).',
-      );
+    if ((rawEnvBaseUrl !== undefined && !envBaseUrl) || !effectiveBaseUrl) {
+      throw new Error(CUSTOM_BASE_URL_REQUIRED_MESSAGE);
     }
     // On a provider switch the stored value may predate this PR, so validate the
     // effective URL explicitly; an edited baseUrl was already validated by
