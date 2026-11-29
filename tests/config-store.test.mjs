@@ -345,18 +345,37 @@ test('invalid COMMIT_ECHO_BASE_URL env var throws when it is plain http for a no
   });
 });
 
-test('COMMIT_ECHO_BASE_URL allows plain http for localhost', async () => {
+test('COMMIT_ECHO_BASE_URL allows plain http for loopback hosts', async () => {
+  for (const baseUrl of ['http://127.0.0.1:11434/v1', 'http://localhost:11434/v1', 'http://[::1]:11434/v1']) {
+    await withTempConfig(async (configPath) => {
+      await writeConfig(configPath, {
+        provider: 'openai',
+        model: 'gpt-4.1',
+      });
+
+      const config = await loadConfig();
+
+      assert.equal(config.baseUrl, baseUrl);
+    }, {
+      COMMIT_ECHO_BASE_URL: baseUrl,
+    });
+  }
+});
+
+test('config file baseUrl with plain http for a non-local host throws', async () => {
   await withTempConfig(async (configPath) => {
     await writeConfig(configPath, {
       provider: 'openai',
       model: 'gpt-4.1',
+      baseUrl: 'http://api.example.com/v1',
     });
 
-    const config = await loadConfig();
-
-    assert.equal(config.baseUrl, 'http://127.0.0.1:11434/v1');
-  }, {
-    COMMIT_ECHO_BASE_URL: 'http://127.0.0.1:11434/v1',
+    await assert.rejects(loadConfig(), (error) => {
+      assert.equal(error instanceof Error, true);
+      assert.match(error.message, /baseUrl in config file/);
+      assert.match(error.message, /https:\/\//);
+      return true;
+    });
   });
 });
 

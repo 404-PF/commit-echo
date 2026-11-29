@@ -660,13 +660,15 @@ test('config set rejects plain http base URLs for non-local hosts', async () => 
   });
 });
 
-test('config set allows plain http base URLs for localhost', async () => {
+test('config set allows plain http base URLs for loopback hosts', async () => {
   await withTempHome(async (homeDir) => {
     writeConfig(homeDir);
 
-    await runConfigWithArgs(homeDir, ['set', 'baseUrl', 'http://localhost:11434/v1']);
+    for (const baseUrl of ['http://localhost:11434/v1', 'http://127.0.0.1:11434/v1', 'http://[::1]:11434/v1']) {
+      await runConfigWithArgs(homeDir, ['set', 'baseUrl', baseUrl]);
 
-    assert.equal(readConfig(homeDir).baseUrl, 'http://localhost:11434/v1');
+      assert.equal(readConfig(homeDir).baseUrl, baseUrl);
+    }
   });
 });
 

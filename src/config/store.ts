@@ -198,10 +198,11 @@ export function loadConfig(): Promise<Config> {
 
     const envBaseUrl = process.env['COMMIT_ECHO_BASE_URL'];
     const baseUrl = (envBaseUrl ?? parsed.baseUrl)?.trim();
-    if (envBaseUrl !== undefined && baseUrl) {
+    if (baseUrl) {
       const baseUrlError = getBaseUrlError(baseUrl);
       if (baseUrlError) {
-        throw new Error(`COMMIT_ECHO_BASE_URL is invalid. ${baseUrlError}`);
+        const source = envBaseUrl !== undefined ? 'COMMIT_ECHO_BASE_URL' : 'baseUrl in config file';
+        throw new Error(`${source} is invalid. ${baseUrlError}`);
       }
     }
 
