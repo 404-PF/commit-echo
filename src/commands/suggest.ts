@@ -236,6 +236,105 @@ async function commitWithVerifiedIndexSnapshot(
   return true;
 }
 
+type GenerationOutcome =
+  | { ok: true; suggestions: Suggestion[]; model: string; truncation?: TruncationInfo }
+  | { ok: false };
+
+function toSuggestions(parsed: { message: string; body?: string }[]): Suggestion[] {
+  return parsed.map((p, i) => ({
+    index: i + 1,
+    message: p.message,
+    body: p.body,
+  }));
+}
+
+async function generateStreamingSuggestions(
+  config: Config,
+  diff: string,
+  profile: StyleProfile,
+  apiKey: string,
+): Promise<GenerationOutcome> {
+  let streamProvider: Provider;
+  try {
+    streamProvider = getStreamingProvider(config.provider);
+  } catch (err) {
+    outro(pc.red(err instanceof Error ? err.message : 'Streaming not supported'));
+    return { ok: false };
+  }
+
+  console.log(pc.dim('Streaming suggestions...\n'));
+
+  let generatedTruncation: TruncationInfo | undefined;
+  let model = config.model;
+  let accumulated = '';
+  let streamedReasoning = '';
+  let hasVisibleContent = false;
+  try {
+    for await (const event of generateSuggestionsStream(config, diff, profile, apiKey, streamProvider)) {
+      if (event.kind === 'meta') {
+        generatedTruncation = event.truncation;
+        continue;
+      }
+
+      if (event.kind === 'model') {
+        model = event.model;
+        continue;
+      }
+
+      if (event.kind === 'reasoning') {
+        if (!hasVisibleContent) {
+          streamedReasoning += event.text;
+          process.stdout.write(event.text);
+        }
+        continue;
+      }
+
+      hasVisibleContent = true;
+      streamedReasoning = '';
+      accumulated += event.text;
+      process.stdout.write(event.text);
+    }
+  } catch (err) {
+    process.stdout.write('\n');
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    outro(pc.red(`Streaming failed: ${message}`));
+    return { ok: false };
+  }
+  if (!hasVisibleContent) {
+    accumulated = streamedReasoning;
+  }
+  process.stdout.write('\n\n');
+
+  const suggestions = toSuggestions(parseSuggestions(accumulated));
+  if (suggestions.length === 0) {
+    outro(pc.red('Could not parse any suggestions from LLM response. The model may need a different prompt format.'));
+    return { ok: false };
+  }
+
+  return { ok: true, suggestions, model, truncation: generatedTruncation };
+}
+
+async function generateWithSpinner(
+  config: Config,
+  diff: string,
+  profile: StyleProfile,
+  apiKey: string,
+): Promise<GenerationOutcome> {
+  const genSpinner = spinner();
+  genSpinner.start('Generating commit suggestions...');
+
+  try {
+    const result = await generateSuggestions(config, diff, profile, apiKey);
+    genSpinner.stop(pc.green('Suggestions generated:'));
+    return { ok: true, suggestions: result.suggestions, model: result.model, truncation: result.truncation };
+  } catch (err) {
+    genSpinner.stop(pc.red('Failed to generate suggestions.'));
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    outro(pc.red(message));
+    return { ok: false };
+  }
+}
+
 export async function suggestCommand(
   options: {
     commit?: boolean;
@@ -391,91 +490,13 @@ export async function suggestCommand(
     return false;
   }
   while (true) {
-    let suggestions: Suggestion[];
-    let generatedTruncation: TruncationInfo | undefined;
-    let model: string;
-
-    if (options.stream) {
-      let streamProvider: Provider;
-      try {
-        streamProvider = getStreamingProvider(config.provider);
-      } catch (err) {
-        outro(pc.red(err instanceof Error ? err.message : 'Streaming not supported'));
-        return false;
-      }
-
-      console.log(pc.dim('Streaming suggestions...\n'));
-
-      model = config.model;
-      let accumulated = '';
-      let streamedReasoning = '';
-      let hasVisibleContent = false;
-      try {
-        for await (const event of generateSuggestionsStream(config, diffResult.diff, profile, apiKey, streamProvider)) {
-          if (event.kind === 'meta') {
-            generatedTruncation = event.truncation;
-            continue;
-          }
-
-          if (event.kind === 'model') {
-            model = event.model;
-            continue;
-          }
-
-          if (event.kind === 'reasoning') {
-            if (!hasVisibleContent) {
-              streamedReasoning += event.text;
-              process.stdout.write(event.text);
-            }
-            continue;
-          }
-
-          hasVisibleContent = true;
-          streamedReasoning = '';
-          accumulated += event.text;
-          process.stdout.write(event.text);
-        }
-      } catch (err) {
-        process.stdout.write('\n');
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        outro(pc.red(`Streaming failed: ${message}`));
-        return false;
-      }
-      if (!hasVisibleContent) {
-        accumulated = streamedReasoning;
-      }
-      process.stdout.write('\n\n');
-
-      const parsed = parseSuggestions(accumulated);
-      suggestions = parsed.map((p, i) => ({
-        index: i + 1,
-        message: p.message,
-        body: p.body,
-      }));
-
-      if (suggestions.length === 0) {
-        outro(
-          pc.red('Could not parse any suggestions from LLM response. The model may need a different prompt format.'),
-        );
-        return false;
-      }
-    } else {
-      const genSpinner = spinner();
-      genSpinner.start('Generating commit suggestions...');
-
-      try {
-        const result = await generateSuggestions(config, diffResult.diff, profile, apiKey);
-        suggestions = result.suggestions;
-        generatedTruncation = result.truncation;
-        model = result.model;
-        genSpinner.stop(pc.green('Suggestions generated:'));
-      } catch (err) {
-        genSpinner.stop(pc.red('Failed to generate suggestions.'));
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        outro(pc.red(message));
-        return false;
-      }
+    const generation = options.stream
+      ? await generateStreamingSuggestions(config, diffResult.diff, profile, apiKey)
+      : await generateWithSpinner(config, diffResult.diff, profile, apiKey);
+    if (!generation.ok) {
+      return false;
     }
+    const { suggestions, model, truncation: generatedTruncation } = generation;
 
     if (options.verbose) {
       showVerboseInfo(model, profile, generatedTruncation);
