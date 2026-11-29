@@ -53,6 +53,27 @@ function isConfigSetKey(key: string): key is ConfigSetKey {
   return CONFIG_SET_KEYS.includes(key as ConfigSetKey);
 }
 
+function resolveTemplatePathValue(rawValue: string): string {
+  let templateStats;
+  try {
+    templateStats = statSync(rawValue);
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+      throw new Error(`templatePath does not exist: ${rawValue}`);
+    }
+    throw new Error(`templatePath is not readable: ${rawValue}`);
+  }
+  if (!templateStats.isFile()) {
+    throw new Error(`templatePath is not a file: ${rawValue}`);
+  }
+  try {
+    accessSync(rawValue, constants.R_OK);
+  } catch {
+    throw new Error(`templatePath is not readable: ${rawValue}`);
+  }
+  return resolve(rawValue);
+}
+
 function parseConfigSetValue<K extends ConfigSetKey>(key: K, rawValue: string): ConfigSetValueMap[K] {
   if (key === 'provider') {
     if (rawValue !== CUSTOM_PROVIDER_KEY && !getProviderInfo(rawValue)) {
@@ -77,24 +98,7 @@ function parseConfigSetValue<K extends ConfigSetKey>(key: K, rawValue: string): 
     if (!rawValue) {
       return undefined as ConfigSetValueMap[K];
     }
-    let templateStats;
-    try {
-      templateStats = statSync(rawValue);
-    } catch (error) {
-      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
-        throw new Error(`templatePath does not exist: ${rawValue}`);
-      }
-      throw new Error(`templatePath is not readable: ${rawValue}`);
-    }
-    if (!templateStats.isFile()) {
-      throw new Error(`templatePath is not a file: ${rawValue}`);
-    }
-    try {
-      accessSync(rawValue, constants.R_OK);
-    } catch {
-      throw new Error(`templatePath is not readable: ${rawValue}`);
-    }
-    return resolve(rawValue) as ConfigSetValueMap[K];
+    return resolveTemplatePathValue(rawValue) as ConfigSetValueMap[K];
   }
 
   if (!NUMERIC_CONFIG_KEYS.has(key)) {
