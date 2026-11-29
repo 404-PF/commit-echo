@@ -1,4 +1,21 @@
+import type { ChatMessage } from '../types.js';
+
 export const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS = 30_000;
+
+export function trimTrailingSlashes(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
+export function splitSystemMessages(messages: ChatMessage[]): {
+  system: string | undefined;
+  conversation: ChatMessage[];
+} {
+  const systemMessages = messages.filter((m) => m.role === 'system');
+  return {
+    system: systemMessages.length > 0 ? systemMessages.map((m) => m.content).join('\n') : undefined,
+    conversation: messages.filter((m) => m.role !== 'system'),
+  };
+}
 
 export class ProviderResponseTimeoutError extends Error {
   constructor(label: string, timeoutMs: number) {

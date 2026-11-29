@@ -5,6 +5,8 @@ import {
   fetchWithTimeout,
   readErrorBodyWithTimeout,
   readResponseJsonWithTimeout,
+  splitSystemMessages,
+  trimTrailingSlashes,
 } from './request.js';
 
 export class CohereProvider implements Provider {
@@ -12,17 +14,16 @@ export class CohereProvider implements Provider {
     const { model, messages, temperature = 0.7, maxTokens = 1024, apiKey, baseUrl } = params;
     const controller = new AbortController();
 
-    const url = `${baseUrl.replace(/\/+$/, '')}/chat`;
+    const url = `${trimTrailingSlashes(baseUrl)}/chat`;
 
-    const systemMessages = messages.filter((m) => m.role === 'system');
-    const nonSystemMessages = messages.filter((m) => m.role !== 'system');
+    const { system, conversation } = splitSystemMessages(messages);
 
-    const chatHistory = nonSystemMessages.slice(0, -1).map((m) => ({
+    const chatHistory = conversation.slice(0, -1).map((m) => ({
       role: m.role === 'user' ? 'USER' : 'CHATBOT',
       message: m.content,
     }));
 
-    const lastMessage = nonSystemMessages.at(-1);
+    const lastMessage = conversation.at(-1);
 
     const body: Record<string, unknown> = {
       model,
@@ -32,8 +33,8 @@ export class CohereProvider implements Provider {
       max_tokens: maxTokens,
     };
 
-    if (systemMessages.length > 0) {
-      body['preamble'] = systemMessages.map((m) => m.content).join('\n');
+    if (system !== undefined) {
+      body['preamble'] = system;
     }
 
     const response = await fetchWithTimeout(
@@ -74,7 +75,7 @@ export class CohereProvider implements Provider {
   }
 
   async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
-    const url = `${baseUrl.replace(/\/+$/, '')}/models`;
+    const url = `${trimTrailingSlashes(baseUrl)}/models`;
 
     const data = await fetchModelsJson<{
       models?: { name?: string; id?: string }[];

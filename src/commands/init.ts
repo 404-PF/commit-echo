@@ -9,6 +9,7 @@ import {
   getProviderInfo,
   fetchModels,
 } from '../providers/index.js';
+import { trimTrailingSlashes } from '../providers/request.js';
 import {
   saveConfig,
   configExists,
@@ -23,9 +24,7 @@ import { getAvailableTemplateVars } from '../llm/prompt.js';
 import { installCommitHooks, uninstallCommitHooks } from '../git/hook.js';
 import type { UninstalledCommitHooks } from '../git/hook.js';
 
-export function normalizeBaseUrl(value: string): string {
-  return value.replace(/\/+$/, '');
-}
+export const normalizeBaseUrl = trimTrailingSlashes;
 
 export function buildApiKeyPrompt(existingKey: string, apiKeyEnv: string) {
   return {

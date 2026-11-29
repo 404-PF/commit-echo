@@ -12,6 +12,7 @@ import {
   saveConfig,
 } from '../config/store.js';
 import { CUSTOM_PROVIDER_KEY, getProviderInfo, getValidProviderKeys } from '../providers/index.js';
+import { trimTrailingSlashes } from '../providers/request.js';
 import type { Config } from '../types.js';
 
 type ConfigCommandOptions = {
@@ -51,10 +52,6 @@ function isConfigSetKey(key: string): key is ConfigSetKey {
   return CONFIG_SET_KEYS.includes(key as ConfigSetKey);
 }
 
-function normalizeBaseUrl(value: string): string {
-  return value.replace(/\/+$/, '');
-}
-
 function parseConfigSetValue<K extends ConfigSetKey>(key: K, rawValue: string): ConfigSetValueMap[K] {
   if (key === 'provider') {
     if (rawValue !== CUSTOM_PROVIDER_KEY && !getProviderInfo(rawValue)) {
@@ -72,7 +69,7 @@ function parseConfigSetValue<K extends ConfigSetKey>(key: K, rawValue: string): 
     if (baseUrlError) {
       throw new Error(baseUrlError);
     }
-    return normalizeBaseUrl(new URL(rawValue).toString()) as ConfigSetValueMap[K];
+    return trimTrailingSlashes(new URL(rawValue).toString()) as ConfigSetValueMap[K];
   }
 
   if (key === 'templatePath') {
