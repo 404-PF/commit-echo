@@ -5,7 +5,22 @@ import { randomUUID } from 'node:crypto';
 import type { CommitEntry, StyleProfile } from '../types.js';
 import { getHistoryPath, getConfigDir } from '../config/store.js';
 
-const CONVENTIONAL_PREFIX_RE = /^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([^)]+\))?:\s*/;
+const CONVENTIONAL_TYPES = [
+  'feat',
+  'fix',
+  'chore',
+  'docs',
+  'style',
+  'refactor',
+  'perf',
+  'test',
+  'build',
+  'ci',
+  'revert',
+] as const;
+const CONVENTIONAL_TYPES_PATTERN = CONVENTIONAL_TYPES.join('|');
+const CONVENTIONAL_PREFIX_RE = new RegExp(`^(${CONVENTIONAL_TYPES_PATTERN})(\\([^)]+\\))?:\\s*`);
+const CONVENTIONAL_VERB_RE = new RegExp(`^(?:${CONVENTIONAL_TYPES_PATTERN})(?:\\([^)]+\\))?:\\s*(\\w+)`);
 
 const BASE_FORM_VERBS_WITH_SUFFIXES = new Set([
   'bed',
@@ -530,9 +545,7 @@ export async function buildProfile(historySize: number): Promise<StyleProfile> {
       bodyCount++;
     }
 
-    const verbMatch = firstLine.match(
-      /^(?:feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(?:\([^)]+\))?:\s*(\w+)/,
-    );
+    const verbMatch = firstLine.match(CONVENTIONAL_VERB_RE);
     const verb = verbMatch?.[1] ?? /^\w+/.exec(firstLine)?.[0];
     if (verb) {
       imperativeSampleCount++;
