@@ -17,6 +17,7 @@ import {
   DEFAULT_HISTORY_SIZE,
   DEFAULT_MAX_DIFF_SIZE,
   getBaseUrlError,
+  parsePositiveInteger,
 } from '../config/store.js';
 import type { Config } from '../types.js';
 import { getAvailableTemplateVars } from '../llm/prompt.js';
@@ -290,8 +291,7 @@ interface HistoryLimits {
 }
 
 function validatePositiveInteger(value: string): string | undefined {
-  const n = Number(value);
-  return Number.isInteger(n) && n >= 1 ? undefined : 'Enter a positive integer';
+  return parsePositiveInteger(Number(value)) === undefined ? 'Enter a positive integer' : undefined;
 }
 
 async function promptHistoryLimits(existingConfig: Config | null): Promise<HistoryLimits | null> {
