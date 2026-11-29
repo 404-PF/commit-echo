@@ -7,6 +7,24 @@ import type { Config } from '../types.js';
 export const DEFAULT_HISTORY_SIZE = 50;
 export const DEFAULT_MAX_DIFF_SIZE = 4000;
 
+const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Returns an error message if `value` is not an acceptable base URL, otherwise `undefined`.
+ * API keys are sent to the base URL, so plain `http://` is only allowed for loopback hosts (e.g. local Ollama).
+ */
+export function getBaseUrlError(value: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return 'baseUrl must be a valid URL.';
+  }
+  if (url.protocol === 'https:') return undefined;
+  if (url.protocol === 'http:' && LOOPBACK_HOSTNAMES.has(url.hostname)) return undefined;
+  return 'baseUrl must use https:// (http:// is only allowed for localhost or 127.0.0.1).';
+}
+
 /** Environment variable names for configuration overrides. Keep in sync with `loadConfig()`. */
 export const CONFIG_ENV_VARS = [
   'COMMIT_ECHO_PROVIDER',
@@ -178,10 +196,20 @@ export function loadConfig(): Promise<Config> {
       envMaxDiffSize ??
       readPositiveIntegerConfigValue(parsed.maxDiffSize, 'maxDiffSize', DEFAULT_MAX_DIFF_SIZE, configPath);
 
+    const envBaseUrl = process.env['COMMIT_ECHO_BASE_URL'];
+    const baseUrl = (envBaseUrl ?? parsed.baseUrl)?.trim();
+    if (baseUrl) {
+      const baseUrlError = getBaseUrlError(baseUrl);
+      if (baseUrlError) {
+        const source = envBaseUrl !== undefined ? 'COMMIT_ECHO_BASE_URL' : 'baseUrl in config file';
+        throw new Error(`${source} is invalid. ${baseUrlError}`);
+      }
+    }
+
     return {
       provider: (process.env['COMMIT_ECHO_PROVIDER'] ?? parsed.provider ?? '').trim(),
       model: (process.env['COMMIT_ECHO_MODEL'] ?? parsed.model ?? '').trim(),
-      baseUrl: (process.env['COMMIT_ECHO_BASE_URL'] ?? parsed.baseUrl)?.trim(),
+      baseUrl,
       apiKey: (process.env['COMMIT_ECHO_API_KEY'] ?? parsed.apiKey)?.trim(),
       historySize,
       maxDiffSize,

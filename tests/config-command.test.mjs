@@ -644,6 +644,34 @@ test('config set rejects invalid base URLs', async () => {
   });
 });
 
+test('config set rejects plain http base URLs for non-local hosts', async () => {
+  await withTempHome(async (homeDir) => {
+    writeConfig(homeDir);
+
+    await assert.rejects(
+      () => runConfigWithArgs(homeDir, ['set', 'baseUrl', 'http://api.example.test/v1']),
+      (error) => {
+        assert.equal(error.code, 1);
+        assert.match(error.stdout + error.stderr, /baseUrl must use https:\/\//);
+        assert.equal(readConfig(homeDir).baseUrl, undefined);
+        return true;
+      },
+    );
+  });
+});
+
+test('config set allows plain http base URLs for loopback hosts', async () => {
+  await withTempHome(async (homeDir) => {
+    writeConfig(homeDir);
+
+    for (const baseUrl of ['http://localhost:11434/v1', 'http://127.0.0.1:11434/v1', 'http://[::1]:11434/v1']) {
+      await runConfigWithArgs(homeDir, ['set', 'baseUrl', baseUrl]);
+
+      assert.equal(readConfig(homeDir).baseUrl, baseUrl);
+    }
+  });
+});
+
 test('config set normalizes valid base URLs before saving', async () => {
   await withTempHome(async (homeDir) => {
     writeConfig(homeDir);
