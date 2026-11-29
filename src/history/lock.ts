@@ -27,15 +27,21 @@ function waitForHistoryLockRetry(): Promise<void> {
 
 function maintainHistoryLockLease(lock: FileHandle): () => Promise<void> {
   let renewal: Promise<void> | undefined;
+  let renewalError: unknown;
   const renew = () => {
     const now = new Date();
-    renewal = lock.utimes(now, now).catch(() => {});
+    renewal = lock.utimes(now, now).catch((error: unknown) => {
+      renewalError ??= error;
+    });
   };
   const heartbeat = setInterval(renew, HISTORY_LOCK_HEARTBEAT_MS);
 
   return async () => {
     clearInterval(heartbeat);
     await renewal;
+    if (renewalError !== undefined) {
+      throw new Error('Commit history lock lease was lost while updating history', { cause: renewalError });
+    }
   };
 }
 
@@ -83,6 +89,15 @@ async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<
   }
 }
 
+async function releaseHistoryLockTakeover(takeoverPath: string, claimToken: string): Promise<void> {
+  try {
+    const content = await readFile(takeoverPath, 'utf-8');
+    if (content === claimToken) await unlink(takeoverPath);
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) throw error;
+  }
+}
+
 async function hasHistoryLockTakeover(lockPath: string): Promise<boolean> {
   const takeover = `${lockPath}${HISTORY_LOCK_TAKEOVER_SUFFIX}`;
   try {
@@ -110,9 +125,10 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
     // Claim this stale lock generation with an exclusive marker. Other
     // waiters must leave the marker and lock alone until its claimant finishes.
     const takeoverPath = `${lockPath}${HISTORY_LOCK_TAKEOVER_SUFFIX}`;
+    const claimToken = randomUUID();
     try {
       const takeover = await open(takeoverPath, 'wx', 0o600);
-      await takeover.writeFile(lockSnapshot.ownerToken, 'utf-8');
+      await takeover.writeFile(claimToken, 'utf-8');
       await takeover.close();
     } catch (error) {
       if (hasErrorCode(error, 'ENOENT') || isRetryableHistoryLockError(error)) return;
@@ -130,12 +146,15 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
         const staleRemovalPath = `${lockPath}.stale-removal.${randomUUID()}`;
         await rename(lockPath, staleRemovalPath);
         try {
-          const content = await readFile(staleRemovalPath, 'utf-8');
-          if (content !== lockSnapshot.ownerToken) {
-            // Detached a new writer's lock — restore it.
-            await rename(staleRemovalPath, lockPath).catch(() => {});
-          } else {
+          const detached = await open(staleRemovalPath, 'r');
+          const [content, detachedStats] = await Promise.all([detached.readFile('utf-8'), detached.stat()]);
+          await detached.close();
+          const stillStale = Date.now() - detachedStats.mtimeMs > HISTORY_LOCK_STALE_MS;
+          if (content === lockSnapshot.ownerToken && stillStale) {
             await unlink(staleRemovalPath);
+          } else {
+            // The owner renewed or a new writer took the lock after our check — restore it.
+            await rename(staleRemovalPath, lockPath).catch(() => {});
           }
         } catch {
           // File already gone — fine.
@@ -144,7 +163,7 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
     } catch (error) {
       if (!hasErrorCode(error, 'ENOENT') && !isRetryableHistoryLockError(error)) throw error;
     } finally {
-      await unlink(takeoverPath).catch(() => {});
+      await releaseHistoryLockTakeover(takeoverPath, claimToken).catch(() => {});
     }
   } catch (error) {
     if (!hasErrorCode(error, 'ENOENT') && !isRetryableHistoryLockError(error)) throw error;
@@ -177,9 +196,15 @@ export async function acquireHistoryLock(historyPath: string): Promise<() => Pro
       const stopMaintainingLease = maintainHistoryLockLease(lock);
 
       return async () => {
-        await stopMaintainingLease();
+        let leaseError: unknown;
+        try {
+          await stopMaintainingLease();
+        } catch (error) {
+          leaseError = error;
+        }
         await lock.close();
         await removeHistoryLock(lockPath, ownerToken);
+        if (leaseError !== undefined) throw leaseError;
       };
     } catch (error) {
       if (!isRetryableHistoryLockError(error)) throw error;
