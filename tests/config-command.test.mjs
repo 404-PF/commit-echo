@@ -550,22 +550,33 @@ test('config set rejects a whitespace-only stored baseUrl when switching to the 
   });
 });
 
-test('config set rejects an explicitly blank environment baseUrl even when a baseUrl is stored', async () => {
+test('config set treats a blank environment baseUrl as unset and uses the stored baseUrl', async () => {
   await withTempHome(async (homeDir) => {
     writeConfig(homeDir, { baseUrl: 'https://stored.example.test/v1', provider: 'openai' });
 
+    await execFileAsync(process.execPath, ['dist/index.js', '--no-color', 'config', 'set', 'provider', '__custom__'], {
+      env: {
+        ...envFor(homeDir),
+        COMMIT_ECHO_BASE_URL: '   ',
+      },
+    });
+
+    assert.equal(readConfig(homeDir).provider, '__custom__');
+  });
+});
+
+test('config set rejects a blank environment baseUrl when no baseUrl is stored', async () => {
+  await withTempHome(async (homeDir) => {
+    writeConfig(homeDir, { baseUrl: undefined, provider: 'openai' });
+
     await assert.rejects(
       () =>
-        execFileAsync(
-          process.execPath,
-          ['dist/index.js', '--no-color', 'config', 'set', 'provider', '__custom__'],
-          {
-            env: {
-              ...envFor(homeDir),
-              COMMIT_ECHO_BASE_URL: '   ',
-            },
+        execFileAsync(process.execPath, ['dist/index.js', '--no-color', 'config', 'set', 'provider', '__custom__'], {
+          env: {
+            ...envFor(homeDir),
+            COMMIT_ECHO_BASE_URL: '   ',
           },
-        ),
+        }),
       (error) => {
         assert.equal(error.code, 1);
         assert.match(error.stdout + error.stderr, /Custom provider requires a configured baseUrl/);

@@ -151,16 +151,13 @@ function updateConfigFromRawValue(config: Config, key: ConfigSetKey, rawValue: s
   // Other config sets on an already-custom provider must not be blocked by a
   // missing or invalid endpoint. The COMMIT_ECHO_BASE_URL override (applied by
   // loadConfig() but not by loadRawConfig()) is folded in, and the effective
-  // endpoint is trimmed and validated with the same URL rules as baseUrl.
+  // endpoint is trimmed and validated with the same URL rules as baseUrl. A blank
+  // override is treated as unset, matching loadConfig().
   const affectsEndpoint = updatedConfig.provider === CUSTOM_PROVIDER_KEY && (key === 'provider' || key === 'baseUrl');
   if (affectsEndpoint) {
-    const rawEnvBaseUrl = process.env['COMMIT_ECHO_BASE_URL'];
-    const envBaseUrl = rawEnvBaseUrl?.trim();
-    // loadConfig() applies the override with ?? before trimming, so an explicitly
-    // set blank value wins over the stored endpoint at runtime. The check below
-    // rejects it to match what the running config would actually use.
+    const envBaseUrl = process.env['COMMIT_ECHO_BASE_URL']?.trim();
     const effectiveBaseUrl = envBaseUrl || updatedConfig.baseUrl?.trim();
-    if ((rawEnvBaseUrl !== undefined && !envBaseUrl) || !effectiveBaseUrl) {
+    if (!effectiveBaseUrl) {
       throw new Error(CUSTOM_BASE_URL_REQUIRED_MESSAGE);
     }
     // On a provider switch the stored value may predate this PR, so validate the
