@@ -48,11 +48,12 @@ export class CohereProvider implements Provider {
         },
         body: JSON.stringify(body),
       },
-      'Cohere API request',
-      DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-      controller,
-      params.signal,
-      false,
+      {
+        label: 'Cohere API request',
+        controller,
+        signal: params.signal,
+        keepTimeoutThroughBody: false,
+      },
     );
 
     if (!response.ok) {

@@ -18,8 +18,12 @@ test('preserves the reason when the caller aborts a provider request', async () 
         });
       };
       await assert.rejects(
-        fetchWithTimeout('https://example.invalid/models', {}, 'Provider request', 1000, controller),
-        (error) => error === reason
+        fetchWithTimeout(
+          'https://example.invalid/models',
+          {},
+          { label: 'Provider request', timeoutMs: 1000, controller },
+        ),
+        (error) => error === reason,
       );
     }
   } finally {
@@ -40,9 +44,11 @@ test('clears the provider timeout after the response body is consumed', async ()
     const response = await fetchWithTimeout(
       'https://example.invalid/models',
       {},
-      'Provider request',
-      10,
-      controller,
+      {
+        label: 'Provider request',
+        timeoutMs: 10,
+        controller,
+      },
     );
     assert.equal(await response.text(), 'ok');
     await new Promise((resolve) => setTimeout(resolve, 25));
@@ -65,8 +71,8 @@ test('aborts provider requests that exceed the timeout', async () => {
 
   try {
     await assert.rejects(
-      fetchWithTimeout('https://example.invalid/models', {}, 'Provider request', 5),
-      /Provider request timed out after 5ms/
+      fetchWithTimeout('https://example.invalid/models', {}, { label: 'Provider request', timeoutMs: 5 }),
+      /Provider request timed out after 5ms/,
     );
     assert.equal(sawAbortSignal, true);
   } finally {
@@ -80,9 +86,13 @@ test('times out and aborts a response body that stalls after headers', async () 
   let sawAbort = false;
 
   globalThis.fetch = async (_url, init) => {
-    init.signal.addEventListener('abort', () => {
-      sawAbort = true;
-    }, { once: true });
+    init.signal.addEventListener(
+      'abort',
+      () => {
+        sawAbort = true;
+      },
+      { once: true },
+    );
 
     const body = new ReadableStream({
       pull() {
@@ -113,9 +123,11 @@ test('times out and aborts a response body that stalls after headers', async () 
     const response = await fetchWithTimeout(
       'https://example.invalid/models',
       {},
-      'Provider request',
-      5,
-      controller,
+      {
+        label: 'Provider request',
+        timeoutMs: 5,
+        controller,
+      },
     );
     await assert.rejects(response.text(), /Provider request timed out after 5ms/);
   } finally {
@@ -124,7 +136,6 @@ test('times out and aborts a response body that stalls after headers', async () 
 
   assert.equal(sawAbort, true);
 });
-
 
 test('preserves external cancellation after response headers for streaming requests', async () => {
   const originalFetch = globalThis.fetch;
@@ -171,11 +182,13 @@ test('preserves external cancellation after response headers for streaming reque
     const response = await fetchWithTimeout(
       'https://example.invalid/stream',
       {},
-      'Provider streaming request',
-      1000,
-      controller,
-      externalController.signal,
-      false,
+      {
+        label: 'Provider streaming request',
+        timeoutMs: 1000,
+        controller,
+        signal: externalController.signal,
+        keepTimeoutThroughBody: false,
+      },
     );
     const bodyPromise = response.text();
     externalController.abort(reason);

@@ -40,12 +40,21 @@ export class ProviderResponseTimeoutError extends Error {
 export async function fetchWithTimeout(
   url: string,
   init: RequestInit,
-  label: string,
-  timeoutMs = DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-  controller = new AbortController(),
-  externalSignal?: AbortSignal,
-  keepTimeoutThroughBody = true,
+  options: {
+    label: string;
+    timeoutMs?: number;
+    controller?: AbortController;
+    signal?: AbortSignal;
+    keepTimeoutThroughBody?: boolean;
+  },
 ): Promise<Response> {
+  const {
+    label,
+    timeoutMs = DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+    controller = new AbortController(),
+    signal: externalSignal,
+    keepTimeoutThroughBody = true,
+  } = options;
   let timedOut = false;
   let timeoutError: ProviderResponseTimeoutError | undefined;
   let externalAbortListener: (() => void) | undefined;
@@ -161,11 +170,12 @@ export async function postJsonWithTimeout(
       headers,
       body: JSON.stringify(body),
     },
-    options.label,
-    DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-    options.controller,
-    options.signal,
-    false,
+    {
+      label: options.label,
+      controller: options.controller,
+      signal: options.signal,
+      keepTimeoutThroughBody: false,
+    },
   );
 
   if (!response.ok) {
@@ -246,11 +256,11 @@ export async function fetchModelsJson<T>(url: string, headers: Record<string, st
   const response = await fetchWithTimeout(
     url,
     { headers },
-    `${label} request`,
-    DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-    controller,
-    undefined,
-    false,
+    {
+      label: `${label} request`,
+      controller,
+      keepTimeoutThroughBody: false,
+    },
   );
 
   if (!response.ok) {
