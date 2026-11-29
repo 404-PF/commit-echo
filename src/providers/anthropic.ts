@@ -1,7 +1,7 @@
 import type { ChatParams, ChatResult, Provider, ProviderStreamChunk } from '../types.js';
 import {
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-  fetchWithTimeout,
+  fetchModelsJson,
   postJsonWithTimeout,
   readResponseJsonWithTimeout,
 } from './request.js';
@@ -106,31 +106,11 @@ export class AnthropicProvider implements Provider {
       const query = new URLSearchParams({ limit: '1000' });
       if (afterId) query.set('after_id', afterId);
 
-      const controller = new AbortController();
-      const response = await fetchWithTimeout(
-        `${base}/models?${query.toString()}`,
-        {
-          headers: {
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01',
-          },
-        },
-        'Anthropic model request',
-        DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-        controller,
-        undefined,
-        false,
-      );
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch models (${response.status}): ${response.statusText}`);
-      }
-
-      const data = await readResponseJsonWithTimeout<{
+      const data = await fetchModelsJson<{
         data?: { id: string; type?: string }[];
         has_more?: boolean;
         last_id?: string | null;
-      }>(response, controller, 'Anthropic model response');
+      }>(`${base}/models?${query.toString()}`, buildAnthropicHeaders(apiKey), 'Anthropic model');
 
       if (!data.data || !Array.isArray(data.data)) {
         throw new Error('Unexpected response format when fetching models');
