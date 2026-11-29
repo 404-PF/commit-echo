@@ -174,31 +174,47 @@ export async function loadTemplateFile(
  * set), inline templates are ignored entirely: an empty file side falls
  * straight through to the built-in prompt.
  */
+type LoadedTemplate = { systemTemplate?: string; userTemplate?: string };
+
+async function resolvePromptSide(
+  side: keyof LoadedTemplate,
+  inlineTemplate: string | undefined,
+  builtIn: () => string,
+  vars: TemplateVars,
+  config?: Config,
+  loadedTemplate?: LoadedTemplate,
+): Promise<string> {
+  const file = loadedTemplate ?? (config?.templatePath ? await loadTemplateFile(config.templatePath) : undefined);
+  if (file !== undefined) {
+    const fileTemplate = file[side];
+    // Empty file side falls through to built-in
+    return fileTemplate ? substituteTemplateVars(fileTemplate, vars) : builtIn();
+  }
+  return inlineTemplate ? substituteTemplateVars(inlineTemplate, vars) : builtIn();
+}
+
+/**
+ * Resolve the system prompt to use.
+ *
+ * Priority: loaded template (file-based) > systemPromptTemplate (inline) > built-in.
+ * When a template file is configured (loadedTemplate provided or templatePath
+ * set), inline templates are ignored entirely: an empty file side falls
+ * straight through to the built-in prompt.
+ */
 export async function resolveSystemPrompt(
   profile: StyleProfile,
   vars: TemplateVars,
   config?: Config,
-  loadedTemplate?: { systemTemplate?: string; userTemplate?: string },
+  loadedTemplate?: LoadedTemplate,
 ): Promise<string> {
-  if (loadedTemplate !== undefined) {
-    if (loadedTemplate.systemTemplate) {
-      return substituteTemplateVars(loadedTemplate.systemTemplate, vars);
-    }
-    // File had only a user prompt (or was empty) — fall through to built-in
-    return buildSystemPrompt(profile);
-  }
-  if (config?.templatePath) {
-    const { systemTemplate } = await loadTemplateFile(config.templatePath);
-    if (systemTemplate) {
-      return substituteTemplateVars(systemTemplate, vars);
-    }
-    // File had only a user prompt (or was empty) — fall through to built-in
-    return buildSystemPrompt(profile);
-  }
-  if (config?.systemPromptTemplate) {
-    return substituteTemplateVars(config.systemPromptTemplate, vars);
-  }
-  return buildSystemPrompt(profile);
+  return resolvePromptSide(
+    'systemTemplate',
+    config?.systemPromptTemplate,
+    () => buildSystemPrompt(profile),
+    vars,
+    config,
+    loadedTemplate,
+  );
 }
 
 /**
@@ -212,27 +228,16 @@ export async function resolveSystemPrompt(
 export async function resolveUserPrompt(
   vars: TemplateVars,
   config?: Config,
-  loadedTemplate?: { systemTemplate?: string; userTemplate?: string },
+  loadedTemplate?: LoadedTemplate,
 ): Promise<string> {
-  if (loadedTemplate !== undefined) {
-    if (loadedTemplate.userTemplate) {
-      return substituteTemplateVars(loadedTemplate.userTemplate, vars);
-    }
-    // File had only a system prompt (or was empty) — fall through to built-in
-    return buildUserPrompt(vars.diff);
-  }
-  if (config?.templatePath) {
-    const { userTemplate } = await loadTemplateFile(config.templatePath);
-    if (userTemplate) {
-      return substituteTemplateVars(userTemplate, vars);
-    }
-    // File had only a system prompt (or was empty) — fall through to built-in
-    return buildUserPrompt(vars.diff);
-  }
-  if (config?.userPromptTemplate) {
-    return substituteTemplateVars(config.userPromptTemplate, vars);
-  }
-  return buildUserPrompt(vars.diff);
+  return resolvePromptSide(
+    'userTemplate',
+    config?.userPromptTemplate,
+    () => buildUserPrompt(vars.diff),
+    vars,
+    config,
+    loadedTemplate,
+  );
 }
 
 export async function resolvePrompts(
