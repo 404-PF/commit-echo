@@ -17,26 +17,36 @@ export function getValidProviderKeys(): string {
   return [...BUILTIN_PROVIDERS.map((provider) => provider.key), CUSTOM_PROVIDER_KEY].join(', ');
 }
 
-function assertKnownProvider(configProvider: string): void {
-  if (configProvider === CUSTOM_PROVIDER_KEY) {
-    return;
-  }
+function unknownProviderError(configProvider: string): Error {
+  return new Error(`Unknown provider: '${configProvider}'. Valid providers: ${getValidProviderKeys()}`);
+}
 
-  if (!getProviderInfo(configProvider)) {
-    throw new Error(`Unknown provider: '${configProvider}'. Valid providers: ${getValidProviderKeys()}`);
+function assertKnownProvider(configProvider: string): void {
+  if (configProvider !== CUSTOM_PROVIDER_KEY && !getProviderInfo(configProvider)) {
+    throw unknownProviderError(configProvider);
   }
 }
 
-function getBaseUrl(configProvider: string, baseUrlOverride?: string): string {
-  assertKnownProvider(configProvider);
-  if (baseUrlOverride) return baseUrlOverride;
+function resolveBaseUrl(configProvider: string, baseUrlOverride?: string): string {
   if (configProvider === CUSTOM_PROVIDER_KEY) {
+    if (baseUrlOverride) return baseUrlOverride;
     throw new Error('Custom provider requires a base URL.');
   }
 
   const info = getProviderInfo(configProvider);
-  return info!.baseUrl;
+  if (!info) throw unknownProviderError(configProvider);
+  return baseUrlOverride || info.baseUrl;
 }
+
+function resolveProvider(
+  configProvider: string,
+  baseUrlOverride: string | undefined,
+  provider?: Provider,
+): { provider: Provider; baseUrl: string } {
+  const resolved = provider ?? createProvider(configProvider);
+  return { provider: resolved, baseUrl: resolveBaseUrl(configProvider, baseUrlOverride) };
+}
+
 export function createProvider(configProvider: string): Provider {
   assertKnownProvider(configProvider);
   if (configProvider === 'anthropic') return new AnthropicProvider();
@@ -58,9 +68,8 @@ export async function complete(
   baseUrlOverride: string | undefined,
   params: Omit<ChatParams, 'baseUrl'>,
 ): Promise<ChatResult> {
-  const provider = createProvider(configProvider);
-  const baseUrl = getBaseUrl(configProvider, baseUrlOverride);
-  return provider.complete({ ...params, baseUrl });
+  const resolved = resolveProvider(configProvider, baseUrlOverride);
+  return resolved.provider.complete({ ...params, baseUrl: resolved.baseUrl });
 }
 
 export async function* completeStream(
@@ -69,9 +78,8 @@ export async function* completeStream(
   params: Omit<ChatParams, 'baseUrl'>,
   provider?: Provider,
 ): AsyncIterable<ProviderStreamChunk> {
-  const resolvedProvider = provider ?? getStreamingProvider(configProvider);
-  const baseUrl = getBaseUrl(configProvider, baseUrlOverride);
-  yield* resolvedProvider.completeStream!({ ...params, baseUrl });
+  const resolved = resolveProvider(configProvider, baseUrlOverride, provider ?? getStreamingProvider(configProvider));
+  yield* resolved.provider.completeStream!({ ...params, baseUrl: resolved.baseUrl });
 }
 
 export async function fetchModels(
@@ -79,8 +87,6 @@ export async function fetchModels(
   baseUrlOverride: string | undefined,
   apiKey: string,
 ): Promise<string[]> {
-  const provider = createProvider(configProvider);
-  const baseUrl = getBaseUrl(configProvider, baseUrlOverride);
-
-  return provider.fetchModels(baseUrl, apiKey);
+  const resolved = resolveProvider(configProvider, baseUrlOverride);
+  return resolved.provider.fetchModels(resolved.baseUrl, apiKey);
 }
