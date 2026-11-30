@@ -120,9 +120,12 @@ test('buildPrepareCommitMsgHookScript chains backup hook with the captured CLI a
     'c:\\repo\\.git\\hooks\\prepare-commit-msg.commit-echo.bak',
   );
 
+  const quotedExecPath = `'${process.execPath.replace(/'/g, `'"'"'`)}'`;
+  assert.ok(script.includes(`then ${quotedExecPath} 'c:/tools/commit-echo/dist/index.js' hook`));
+  assert.doesNotMatch(script, /then node /);
   assert.match(
     script,
-    /if \[ -f 'c:\/tools\/commit-echo\/dist\/index\.js' \]; then node 'c:\/tools\/commit-echo\/dist\/index\.js' hook 'prepare-commit-msg' "\$@"; elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'prepare-commit-msg' "\$@"; fi/,
+    /elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'prepare-commit-msg' "\$@"; fi/,
   );
   assert.match(
     script,
@@ -139,7 +142,7 @@ test('buildPostCommitHookScript invokes the post-commit entry point', () => {
   assert.match(script, /commit-echo managed hook post-commit/);
   assert.match(
     script,
-    /if \[ -f 'c:\/tools\/commit-echo\/dist\/index\.js' \]; then node 'c:\/tools\/commit-echo\/dist\/index\.js' hook 'post-commit' "\$@"; elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'post-commit' "\$@"; fi/,
+    /if \[ -f 'c:\/tools\/commit-echo\/dist\/index\.js' \]; then '[^']+' 'c:\/tools\/commit-echo\/dist\/index\.js' hook 'post-commit' "\$@"; elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'post-commit' "\$@"; fi/,
   );
 });
 
@@ -148,7 +151,7 @@ test('buildPrepareCommitMsgHookScript safely quotes paths containing shell metac
 
   assert.match(
     script,
-    /if \[ -f '\/tmp\/commit-echo\/it'"'"'s\/\$\(bad\)\/index\.js' \]; then node '\/tmp\/commit-echo\/it'"'"'s\/\$\(bad\)\/index\.js' hook 'prepare-commit-msg' "\$@"; elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'prepare-commit-msg' "\$@";/,
+    /if \[ -f '\/tmp\/commit-echo\/it'"'"'s\/\$\(bad\)\/index\.js' \]; then '[^']+' '\/tmp\/commit-echo\/it'"'"'s\/\$\(bad\)\/index\.js' hook 'prepare-commit-msg' "\$@"; elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'prepare-commit-msg' "\$@";/,
   );
 });
 
@@ -215,7 +218,7 @@ test('installPrepareCommitMsgHook writes a managed hook file inside the current 
       const content = readFileSync(resolvedHookPath, 'utf-8');
       const postCommitHookPath = join(repoDir, '.git', 'hooks', 'post-commit');
       assert.match(content, /commit-echo managed hook prepare-commit-msg/);
-      assert.match(content, /node '.*dist\/index\.js' hook 'prepare-commit-msg' "\$@"/);
+      assert.match(content, /'.*' '.*dist\/index\.js' hook 'prepare-commit-msg' "\$@"/);
       assert.ok(existsSync(postCommitHookPath));
       assert.match(readFileSync(postCommitHookPath, 'utf-8'), /hook 'post-commit' "\$@"/);
     });
