@@ -115,9 +115,13 @@ function toShellPath(value: string): string {
   return value.replace(/\\/g, '/');
 }
 
-function shellQuote(value: string): string {
+function shellQuoteLiteral(value: string): string {
   // POSIX-safe single-quote escaping: 'abc' -> 'abc', a'b -> 'a'"'"'b'
-  return `'${toShellPath(value).replace(/'/g, `'"'"'`)}'`;
+  return `'${value.replace(/'/g, `'"'"'`)}'`;
+}
+
+function shellQuote(value: string): string {
+  return shellQuoteLiteral(toShellPath(value));
 }
 
 function legacyPathSuffix(value: string): string {
@@ -188,6 +192,9 @@ function buildHookScript(hookName: string, cliPath: string, backupPath?: string)
   const quotedCliPath = shellQuote(cliPath);
   const quotedBackupPath = backupPath ? shellQuote(backupPath) : '';
   const quotedHookName = shellQuote(hookName);
+  const quotedNodePath = shellQuoteLiteral(
+    process.platform === 'win32' ? toShellPath(process.execPath) : process.execPath,
+  );
 
   return [
     '#!/bin/sh',
@@ -195,7 +202,7 @@ function buildHookScript(hookName: string, cliPath: string, backupPath?: string)
     quotedBackupPath
       ? `if [ -f ${quotedBackupPath} ]; then if [ -x ${quotedBackupPath} ]; then ${quotedBackupPath} "$@" || exit $?; else sh ${quotedBackupPath} "$@" || exit $?; fi; fi`
       : '',
-    `if [ -f ${quotedCliPath} ]; then node ${quotedCliPath} hook ${quotedHookName} "$@"; elif command -v commit-echo >/dev/null 2>&1; then commit-echo hook ${quotedHookName} "$@"; fi`,
+    `if [ -f ${quotedCliPath} ]; then if [ -x ${quotedNodePath} ]; then ${quotedNodePath} ${quotedCliPath} hook ${quotedHookName} "$@"; elif command -v node >/dev/null 2>&1; then node ${quotedCliPath} hook ${quotedHookName} "$@"; elif command -v commit-echo >/dev/null 2>&1; then commit-echo hook ${quotedHookName} "$@"; fi; elif command -v commit-echo >/dev/null 2>&1; then commit-echo hook ${quotedHookName} "$@"; fi`,
     '',
   ]
     .filter((line) => line.length > 0)
