@@ -198,6 +198,7 @@ export async function readResponseTextWithTimeout(
   }
 
   let timedOut = false;
+  const timeoutError = () => new ProviderResponseTimeoutError(label, timeoutMs);
   const timeout = setTimeout(() => {
     timedOut = true;
     controller.abort();
@@ -215,19 +216,19 @@ export async function readResponseTextWithTimeout(
         text += decoder.decode(value, { stream: true });
       }
       if (timedOut) {
-        throw new ProviderResponseTimeoutError(label, timeoutMs);
+        throw timeoutError();
       }
     }
 
     if (timedOut) {
-      throw new ProviderResponseTimeoutError(label, timeoutMs);
+      throw timeoutError();
     }
 
     text += decoder.decode();
     return text;
   } catch (error) {
     if (timedOut) {
-      throw new ProviderResponseTimeoutError(label, timeoutMs);
+      throw timeoutError();
     }
     throw error;
   } finally {
