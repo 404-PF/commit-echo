@@ -614,34 +614,21 @@ export function getStagedDiffForPrepareHook(signal?: AbortSignal): Promise<DiffR
   return getStagedDiffWithSignal(process.cwd(), process.env.GIT_INDEX_FILE, signal);
 }
 
-export async function runPrepareCommitMsgHook(
-  args: PrepareCommitMsgHookArgs,
-  deps: PrepareCommitMsgHookDeps = {
-    checkGitRepo: checkGitRepoWithSignal,
-    loadConfig,
-    getStagedDiff: getStagedDiffForPrepareHook,
-    buildProfile,
-    generateSuggestions,
-    readMessageFile: async (messageFile) => readFile(messageFile, 'utf-8'),
-    writeMessageFile: async (messageFile, content) => writeFile(messageFile, content, 'utf-8'),
-    writePendingEntryFile: async (content) => writeFile(resolvePendingEntryPath(), content, 'utf-8'),
-    removePendingEntryFile: async () => rm(resolvePendingEntryPath(), { force: true }),
-    warn: (message) => console.warn(message),
-  },
-): Promise<void> {
-  if (shouldSkipPrepareCommitMsgHook(args.source)) {
-    await clearPendingEntryFile(deps.removePendingEntryFile);
-    return;
-  }
+interface HookDeadline {
+  signal: AbortSignal;
+  ensureWithinDeadline: () => void;
+  readonly timedOut: boolean;
+  readonly timeoutError: Error | undefined;
+  expired: Promise<never>;
+  dispose: () => void;
+}
 
+function createHookDeadline(timeoutMs: number): HookDeadline {
   const controller = new AbortController();
-  const timeoutMs = deps.timeoutMs ?? PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS;
   const deadline = Date.now() + timeoutMs;
   let timeoutError: Error | undefined;
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
-  let originalMessage: string | undefined;
-  let messageWriteAttempted = false;
 
   const abortForTimeout = () => {
     if (timedOut) {
@@ -665,79 +652,137 @@ export async function runPrepareCommitMsgHook(
     }
   };
 
-  const timeout = new Promise<never>((_, reject) => {
+  const expired = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => {
       abortForTimeout();
       reject(timeoutError!);
     }, timeoutMs);
   });
 
+  return {
+    signal: controller.signal,
+    ensureWithinDeadline,
+    get timedOut() {
+      return timedOut;
+    },
+    get timeoutError() {
+      return timeoutError;
+    },
+    expired,
+    dispose: () => {
+      if (timeoutId) clearTimeout(timeoutId);
+    },
+  };
+}
+
+interface GeneratedHookMessage {
+  config: Config;
+  diff: string;
+  selected: Suggestion;
+}
+
+async function generateHookMessage(
+  deps: PrepareCommitMsgHookDeps,
+  deadline: HookDeadline,
+): Promise<GeneratedHookMessage | null> {
+  await deps.checkGitRepo(deadline.signal);
+  deadline.ensureWithinDeadline();
+
+  let config: Config | null;
+  try {
+    config = await deps.loadConfig();
+  } catch {
+    deadline.ensureWithinDeadline();
+    config = null;
+  }
+  deadline.ensureWithinDeadline();
+
+  if (!config) {
+    deps.warn('commit-echo hook: no configuration found; skipping.');
+    await clearPendingEntryFile(deps.removePendingEntryFile);
+    return null;
+  }
+
+  const diffResult = await deps.getStagedDiff(deadline.signal);
+  deadline.ensureWithinDeadline();
+
+  if (!diffResult.hasChanges) {
+    await clearPendingEntryFile(deps.removePendingEntryFile);
+    return null;
+  }
+
+  const profile = await deps.buildProfile(config.historySize);
+  deadline.ensureWithinDeadline();
+
+  const { suggestions } = await deps.generateSuggestions(
+    config,
+    diffResult.diff,
+    profile,
+    undefined,
+    undefined,
+    deadline.signal,
+  );
+  deadline.ensureWithinDeadline();
+
+  const selected = suggestions[0];
+  if (!selected) {
+    deps.warn('commit-echo hook: no suggestions were generated; leaving commit message unchanged.');
+    await clearPendingEntryFile(deps.removePendingEntryFile);
+    return null;
+  }
+
+  return { config, diff: diffResult.diff, selected };
+}
+
+export async function runPrepareCommitMsgHook(
+  args: PrepareCommitMsgHookArgs,
+  deps: PrepareCommitMsgHookDeps = {
+    checkGitRepo: checkGitRepoWithSignal,
+    loadConfig,
+    getStagedDiff: getStagedDiffForPrepareHook,
+    buildProfile,
+    generateSuggestions,
+    readMessageFile: async (messageFile) => readFile(messageFile, 'utf-8'),
+    writeMessageFile: async (messageFile, content) => writeFile(messageFile, content, 'utf-8'),
+    writePendingEntryFile: async (content) => writeFile(resolvePendingEntryPath(), content, 'utf-8'),
+    removePendingEntryFile: async () => rm(resolvePendingEntryPath(), { force: true }),
+    warn: (message) => console.warn(message),
+  },
+): Promise<void> {
+  if (shouldSkipPrepareCommitMsgHook(args.source)) {
+    await clearPendingEntryFile(deps.removePendingEntryFile);
+    return;
+  }
+
+  const deadline = createHookDeadline(deps.timeoutMs ?? PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS);
+  let originalMessage: string | undefined;
+  let messageWriteAttempted = false;
+
   let hookOperation: Promise<void> | undefined;
 
   try {
     hookOperation = (async () => {
-      await deps.checkGitRepo(controller.signal);
-      ensureWithinDeadline();
-
-      let config: Config | null;
-      try {
-        config = await deps.loadConfig();
-      } catch {
-        ensureWithinDeadline();
-        config = null;
-      }
-      ensureWithinDeadline();
-
-      if (!config) {
-        deps.warn('commit-echo hook: no configuration found; skipping.');
-        await clearPendingEntryFile(deps.removePendingEntryFile);
-        return;
-      }
-
-      const diffResult = await deps.getStagedDiff(controller.signal);
-      ensureWithinDeadline();
-
-      if (!diffResult.hasChanges) {
-        await clearPendingEntryFile(deps.removePendingEntryFile);
-        return;
-      }
-
-      const profile = await deps.buildProfile(config.historySize);
-      ensureWithinDeadline();
-
-      const { suggestions } = await deps.generateSuggestions(
-        config,
-        diffResult.diff,
-        profile,
-        undefined,
-        undefined,
-        controller.signal,
-      );
-      ensureWithinDeadline();
-
-      const selected = suggestions[0];
-      if (!selected) {
-        deps.warn('commit-echo hook: no suggestions were generated; leaving commit message unchanged.');
-        await clearPendingEntryFile(deps.removePendingEntryFile);
+      const generated = await generateHookMessage(deps, deadline);
+      if (!generated) {
         return;
       }
 
       originalMessage = await deps.readMessageFile(args.messageFile);
-      ensureWithinDeadline();
+      deadline.ensureWithinDeadline();
 
-      const nextContent = buildHookCommitMessage(selected, originalMessage);
-      ensureWithinDeadline();
+      const nextContent = buildHookCommitMessage(generated.selected, originalMessage);
+      deadline.ensureWithinDeadline();
       messageWriteAttempted = true;
       await deps.writeMessageFile(args.messageFile, nextContent);
-      ensureWithinDeadline();
+      deadline.ensureWithinDeadline();
 
-      await deps.writePendingEntryFile(buildPendingHookEntry(config, diffResult.diff));
-      ensureWithinDeadline();
+      await deps.writePendingEntryFile(buildPendingHookEntry(generated.config, generated.diff));
+      deadline.ensureWithinDeadline();
     })();
 
-    await Promise.race([hookOperation, timeout]);
+    await Promise.race([hookOperation, deadline.expired]);
   } catch (err) {
-    if (timedOut) {
+    if (deadline.timedOut) {
       if (messageWriteAttempted) {
         await hookOperation?.catch(() => {});
       } else {
@@ -749,7 +794,7 @@ export async function runPrepareCommitMsgHook(
       }
 
       await clearPendingEntryFile(deps.removePendingEntryFile);
-      const message = timeoutError?.message ?? (err instanceof Error ? err.message : String(err));
+      const message = deadline.timeoutError?.message ?? (err instanceof Error ? err.message : String(err));
       deps.warn('commit-echo hook: ' + message);
       return;
     }
@@ -758,7 +803,7 @@ export async function runPrepareCommitMsgHook(
     const message = err instanceof Error ? err.message : String(err);
     deps.warn('commit-echo hook: ' + message);
   } finally {
-    if (timeoutId) clearTimeout(timeoutId);
+    deadline.dispose();
   }
 }
 
