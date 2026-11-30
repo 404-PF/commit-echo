@@ -115,9 +115,13 @@ function toShellPath(value: string): string {
   return value.replace(/\\/g, '/');
 }
 
-function shellQuote(value: string): string {
+function shellQuoteLiteral(value: string): string {
   // POSIX-safe single-quote escaping: 'abc' -> 'abc', a'b -> 'a'"'"'b'
-  return `'${toShellPath(value).replace(/'/g, `'"'"'`)}'`;
+  return `'${value.replace(/'/g, `'"'"'`)}'`;
+}
+
+function shellQuote(value: string): string {
+  return shellQuoteLiteral(toShellPath(value));
 }
 
 function legacyPathSuffix(value: string): string {
@@ -188,7 +192,9 @@ function buildHookScript(hookName: string, cliPath: string, backupPath?: string)
   const quotedCliPath = shellQuote(cliPath);
   const quotedBackupPath = backupPath ? shellQuote(backupPath) : '';
   const quotedHookName = shellQuote(hookName);
-  const quotedNodePath = shellQuote(process.execPath);
+  const quotedNodePath = shellQuoteLiteral(
+    process.platform === 'win32' ? toShellPath(process.execPath) : process.execPath,
+  );
 
   return [
     '#!/bin/sh',
