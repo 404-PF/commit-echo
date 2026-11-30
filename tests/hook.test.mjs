@@ -120,9 +120,9 @@ test('buildPrepareCommitMsgHookScript chains backup hook with the captured CLI a
     'c:\\repo\\.git\\hooks\\prepare-commit-msg.commit-echo.bak',
   );
 
-  const quotedExecPath = `'${process.execPath.replace(/'/g, `'"'"'`)}'`;
+  const quotedExecPath = `'${process.execPath.replace(/\\/g, '/').replace(/'/g, `'"'"'`)}'`;
   assert.ok(script.includes(`then ${quotedExecPath} 'c:/tools/commit-echo/dist/index.js' hook`));
-  assert.doesNotMatch(script, /then node /);
+  assert.match(script, /elif command -v node >\/dev\/null 2>&1; then node 'c:\/tools\/commit-echo\/dist\/index\.js' hook/);
   assert.match(
     script,
     /elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'prepare-commit-msg' "\$@"; fi/,
@@ -142,7 +142,7 @@ test('buildPostCommitHookScript invokes the post-commit entry point', () => {
   assert.match(script, /commit-echo managed hook post-commit/);
   assert.match(
     script,
-    /if \[ -f 'c:\/tools\/commit-echo\/dist\/index\.js' \]; then '[^']+' 'c:\/tools\/commit-echo\/dist\/index\.js' hook 'post-commit' "\$@"; elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'post-commit' "\$@"; fi/,
+    /if \[ -f 'c:\/tools\/commit-echo\/dist\/index\.js' \]; then if \[ -x '[^']+' \]; then '[^']+' 'c:\/tools\/commit-echo\/dist\/index\.js' hook 'post-commit' "\$@"; elif command -v node .*elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'post-commit' "\$@"; fi; elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'post-commit' "\$@"; fi/,
   );
 });
 
@@ -151,7 +151,7 @@ test('buildPrepareCommitMsgHookScript safely quotes paths containing shell metac
 
   assert.match(
     script,
-    /if \[ -f '\/tmp\/commit-echo\/it'"'"'s\/\$\(bad\)\/index\.js' \]; then '[^']+' '\/tmp\/commit-echo\/it'"'"'s\/\$\(bad\)\/index\.js' hook 'prepare-commit-msg' "\$@"; elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'prepare-commit-msg' "\$@";/,
+    /if \[ -f '\/tmp\/commit-echo\/it'"'"'s\/\$\(bad\)\/index\.js' \]; then if \[ -x '[^']+' \]; then '[^']+' '\/tmp\/commit-echo\/it'"'"'s\/\$\(bad\)\/index\.js' hook 'prepare-commit-msg' "\$@"; elif command -v node .*elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'prepare-commit-msg' "\$@"; fi; elif command -v commit-echo >\/dev\/null 2>&1; then commit-echo hook 'prepare-commit-msg' "\$@"; fi/,
   );
 });
 
