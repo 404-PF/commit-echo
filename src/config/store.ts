@@ -48,7 +48,7 @@ export function parsePositiveInteger(raw: unknown): number | undefined {
  * Read an environment variable as a trimmed string.
  * Empty or whitespace-only values (e.g. unset CI secrets exported as "") are treated as unset.
  */
-function envValue(name: string): string | undefined {
+export function envValue(name: string): string | undefined {
   return process.env[name]?.trim() || undefined;
 }
 

@@ -6,6 +6,7 @@ import {
   configExists,
   DEFAULT_HISTORY_SIZE,
   DEFAULT_MAX_DIFF_SIZE,
+  envValue,
   getBaseUrlError,
   loadConfig,
   loadRawConfig,
@@ -155,7 +156,7 @@ function updateConfigFromRawValue(config: Config, key: ConfigSetKey, rawValue: s
   // override is treated as unset, matching loadConfig().
   const affectsEndpoint = updatedConfig.provider === CUSTOM_PROVIDER_KEY && (key === 'provider' || key === 'baseUrl');
   if (affectsEndpoint) {
-    const envBaseUrl = process.env['COMMIT_ECHO_BASE_URL']?.trim();
+    const envBaseUrl = envValue('COMMIT_ECHO_BASE_URL');
     const effectiveBaseUrl = envBaseUrl || updatedConfig.baseUrl?.trim();
     if (!effectiveBaseUrl) {
       throw new Error(CUSTOM_BASE_URL_REQUIRED_MESSAGE);
@@ -207,14 +208,22 @@ function getConfigJsonOutput(config: Config): ConfigJsonOutput {
   };
 }
 
+/** Prints the missing-config banner, optionally setting the process exit code. */
+function reportMissingConfig(exitCode?: number): void {
+  intro(pc.bold(pc.cyan('commit-echo config')));
+  outro(pc.yellow('No configuration found. Run `commit-echo init` first.'));
+  if (exitCode !== undefined) {
+    process.exitCode = exitCode;
+  }
+}
+
 /** Displays the current commit-echo configuration without exposing secret values. */
 export async function configCommand(options: ConfigCommandOptions = {}): Promise<void> {
   if (!configExists()) {
     if (options.json) {
       throw new Error('No configuration found. Run commit-echo init first.');
     }
-    intro(pc.bold(pc.cyan('commit-echo config')));
-    outro(pc.yellow('No configuration found. Run `commit-echo init` first.'));
+    reportMissingConfig();
     return;
   }
 
@@ -245,9 +254,7 @@ export async function configCommand(options: ConfigCommandOptions = {}): Promise
 /** Updates one persisted configuration value. */
 export async function configSetCommand(key: string, value: string): Promise<void> {
   if (!configExists()) {
-    intro(pc.bold(pc.cyan('commit-echo config')));
-    outro(pc.yellow('No configuration found. Run `commit-echo init` first.'));
-    process.exitCode = 1;
+    reportMissingConfig(1);
     return;
   }
 
