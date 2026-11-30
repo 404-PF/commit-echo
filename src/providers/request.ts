@@ -37,6 +37,60 @@ export class ProviderResponseTimeoutError extends Error {
     this.name = 'ProviderResponseTimeoutError';
   }
 }
+
+function linkExternalSignal(controller: AbortController, signal: AbortSignal): () => void {
+  const abortFromExternal = () => {
+    controller.abort(signal.reason);
+  };
+  if (signal.aborted) {
+    abortFromExternal();
+    return () => {};
+  }
+  signal.addEventListener('abort', abortFromExternal, { once: true });
+  return () => signal.removeEventListener('abort', abortFromExternal);
+}
+
+function wrapBodyWithTimeout(
+  body: ReadableStream<Uint8Array>,
+  onSettled: () => void,
+  getTimeoutError: () => ProviderResponseTimeoutError | undefined,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  let readerReleased = false;
+  const releaseReader = () => {
+    if (!readerReleased) {
+      reader.releaseLock();
+      readerReleased = true;
+    }
+  };
+  return new ReadableStream<Uint8Array>({
+    async pull(streamController) {
+      try {
+        const result = await reader.read();
+        if (result.done) {
+          onSettled();
+          streamController.close();
+          releaseReader();
+          return;
+        }
+        streamController.enqueue(result.value);
+      } catch (error) {
+        onSettled();
+        streamController.error(getTimeoutError() ?? error);
+        releaseReader();
+      }
+    },
+    async cancel(reason) {
+      onSettled();
+      try {
+        await reader.cancel(reason).catch(() => {});
+      } finally {
+        releaseReader();
+      }
+    },
+  });
+}
+
 export async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -57,28 +111,13 @@ export async function fetchWithTimeout(
   } = options;
   let timedOut = false;
   let timeoutError: ProviderResponseTimeoutError | undefined;
-  let externalAbortListener: (() => void) | undefined;
-
-  if (externalSignal) {
-    const abortFromExternal = () => {
-      controller.abort(externalSignal.reason);
-    };
-    if (externalSignal.aborted) {
-      abortFromExternal();
-    } else {
-      externalAbortListener = abortFromExternal;
-      externalSignal.addEventListener('abort', abortFromExternal, { once: true });
-    }
-  }
+  const detachExternalSignal = externalSignal ? linkExternalSignal(controller, externalSignal) : () => {};
 
   let timeout: ReturnType<typeof setTimeout>;
 
   const cleanup = () => {
     clearTimeout(timeout);
-    if (externalSignal && externalAbortListener) {
-      externalSignal.removeEventListener('abort', externalAbortListener);
-      externalAbortListener = undefined;
-    }
+    detachExternalSignal();
   };
 
   timeout = setTimeout(() => {
@@ -102,40 +141,7 @@ export async function fetchWithTimeout(
       clearTimeout(timeout);
     }
 
-    const reader = response.body.getReader();
-    let readerReleased = false;
-    const releaseReader = () => {
-      if (!readerReleased) {
-        reader.releaseLock();
-        readerReleased = true;
-      }
-    };
-    const wrappedBody = new ReadableStream<Uint8Array>({
-      async pull(streamController) {
-        try {
-          const result = await reader.read();
-          if (result.done) {
-            cleanup();
-            streamController.close();
-            releaseReader();
-            return;
-          }
-          streamController.enqueue(result.value);
-        } catch (error) {
-          cleanup();
-          streamController.error(timedOut ? timeoutError : error);
-          releaseReader();
-        }
-      },
-      async cancel(reason) {
-        cleanup();
-        try {
-          await reader.cancel(reason).catch(() => {});
-        } finally {
-          releaseReader();
-        }
-      },
-    });
+    const wrappedBody = wrapBodyWithTimeout(response.body, cleanup, () => (timedOut ? timeoutError : undefined));
 
     return new Response(wrappedBody, {
       status: response.status,
