@@ -832,11 +832,11 @@ test('suggest --show-diff prints the truncated staged diff before generating sug
   assert.equal(result.code, 0);
   assert.match(stdout, /Diff being analyzed:/);
   assert.match(stdout, /diff --git a\/README\.md b\/README\.md/);
-  assert.match(stdout, /\[\.\.\.truncated 1 file\.\.\.\]/);
+  assert.match(stdout, /\[\.\.\.truncated\]/);
   assert.ok(stdout.indexOf('Diff being analyzed:') < stdout.indexOf('Suggestions generated:'));
   assert.match(stdout, /Selected:\s+feat: inspect staged diff/);
   assert.match(stderr, /Diff truncated:/);
-  assert.match(requests.at(-1).messages[1].content, /\[\.\.\.truncated 1 file\.\.\.\]/);
+  assert.match(requests.at(-1).messages[1].content, /\[\.\.\.truncated\]/);
   assert.equal(extractPromptDiff(requests.at(-1).messages[1].content), extractShownDiff(stdout));
 });
 
@@ -873,10 +873,10 @@ test('suggest --max-diff-size overrides configured diff limit for one invocation
   const stderr = stripAnsi(result.stderr);
 
   assert.equal(result.code, 0);
-  assert.match(stdout, /\[\.\.\.truncated 1 file\.\.\.\]/);
+  assert.match(stdout, /\[\.\.\.truncated\]/);
   assert.match(stdout, /Selected:\s+feat: override max diff size/);
   assert.match(stderr, /Diff truncated:/);
-  assert.match(requests.at(-1).messages[1].content, /\[\.\.\.truncated 1 file\.\.\.\]/);
+  assert.match(requests.at(-1).messages[1].content, /\[\.\.\.truncated\]/);
   assert.equal(extractPromptDiff(requests.at(-1).messages[1].content), extractShownDiff(stdout));
 });
 
@@ -966,13 +966,13 @@ test('suggest --show-diff uses the truncated diff for streamed suggestions', asy
   assert.equal(result.code, 0);
   assert.match(stdout, /Diff being analyzed:/);
   assert.match(stdout, /diff --git a\/README\.md b\/README\.md/);
-  assert.match(stdout, /\[\.\.\.truncated 1 file\.\.\.\]/);
+  assert.match(stdout, /\[\.\.\.truncated\]/);
   assert.ok(stdout.indexOf('Diff being analyzed:') < stdout.indexOf('Streaming suggestions'));
   assert.match(stdout, /feat: streamed diff preview/);
   assert.match(stdout, /Selected:\s+feat: streamed diff preview/);
   assert.match(stderr, /Diff truncated:/);
   assert.equal(request?.stream, true);
-  assert.match(request.messages[1].content, /\[\.\.\.truncated 1 file\.\.\.\]/);
+  assert.match(request.messages[1].content, /\[\.\.\.truncated\]/);
   assert.equal(extractPromptDiff(request.messages[1].content), extractShownDiff(stdout));
 });
 

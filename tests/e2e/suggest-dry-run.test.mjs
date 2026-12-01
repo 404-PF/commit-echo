@@ -91,7 +91,7 @@ test('suggest --dry-run prints the exact LLM inputs without calling the API', as
   assert.match(stdout, /Truncation:/);
   assert.match(stdout, /system .* :: /);
   assert.match(stdout, /user .* :: diff --git/);
-  assert.match(stdout, /\[\.\.\.truncated 1 file\.\.\.\]/);
+  assert.match(stdout, /\[\.\.\.truncated\]/);
   assert.match(stdout, /Dry run complete\./);
   assert.doesNotMatch(stdout, /Generating commit suggestions/);
   assert.doesNotMatch(stdout, /Suggestions generated:/);

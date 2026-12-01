@@ -46,15 +46,15 @@ test('truncates single file that exceeds the limit', () => {
   const { diff, info } = truncateDiff(FILE_A, tinyLimit);
 
   assert.equal(info.wasTruncated, true);
-  assert.equal(info.filesTruncated, 1);
+  assert.equal(info.filesTruncated, 0);
   assert.ok(info.originalSize > info.truncatedSize);
 
   // Header lines that fit within the limit should be preserved
   assert.ok(diff.includes('diff --git a/src/a.ts b/src/a.ts'));
   assert.ok(diff.includes('index abc..def 100644'));
 
-  // Truncation marker should be present
-  assert.ok(diff.includes('[...truncated 1 file...]'));
+  // Partially kept file is not counted as dropped
+  assert.ok(diff.endsWith('[...truncated]'));
 
   // Body content should be removed (partial truncation)
   assert.ok(!diff.includes('+added'));
@@ -81,7 +81,8 @@ test('keeps hunk content of an oversized single file within the limit', () => {
   assert.ok(diff.includes('+const value0 = 0;'));
   assert.ok(diff.includes('+const value1 = 1;'));
   assert.ok(!diff.includes('+const value399 = 399;'));
-  assert.ok(diff.endsWith('[...truncated 1 file...]'));
+  assert.equal(info.filesTruncated, 0);
+  assert.ok(diff.endsWith('[...truncated]'));
 });
 
 test('truncates multiple files keeping first fully and partially keeping second', () => {
@@ -91,7 +92,7 @@ test('truncates multiple files keeping first fully and partially keeping second'
   const { diff, info } = truncateDiff(twoFileDiff, limit);
 
   assert.equal(info.wasTruncated, true);
-  assert.equal(info.filesTruncated, 1);
+  assert.equal(info.filesTruncated, 0);
 
   // First file should be fully preserved
   assert.ok(diff.includes('diff --git a/src/a.ts b/src/a.ts'));
@@ -99,18 +100,18 @@ test('truncates multiple files keeping first fully and partially keeping second'
 
   // Second file header should be present if space allows
   assert.ok(diff.includes('diff --git a/src/b.ts b/src/b.ts'));
-  assert.ok(diff.includes('[...truncated 1 file...]'));
+  assert.ok(diff.endsWith('[...truncated]'));
 });
 
-test('counts a file clipped at the exact section-separator boundary', () => {
+test('does not count a file clipped at the exact section-separator boundary as dropped', () => {
   const twoFileDiff = FILE_A + '\n' + FILE_B;
   const limit = FILE_A.length + FILE_B.length;
   const { diff, info } = truncateDiff(twoFileDiff, limit);
 
   assert.equal(twoFileDiff.length, limit + 1);
   assert.ok(diff.length <= limit);
-  assert.equal(info.filesTruncated, 1);
-  assert.ok(diff.includes('[...truncated 1 file...]'));
+  assert.equal(info.filesTruncated, 0);
+  assert.ok(diff.endsWith('[...truncated]'));
 });
 
 test('reserves truncation marker space before keeping a file whole', () => {
@@ -118,9 +119,9 @@ test('reserves truncation marker space before keeping a file whole', () => {
   const limit = FILE_A.length + 1;
   const { diff, info } = truncateDiff(twoFileDiff, limit);
 
-  assert.equal(info.filesTruncated, 2);
+  assert.equal(info.filesTruncated, 1);
   assert.ok(!diff.includes('+added'));
-  assert.ok(diff.includes('[...truncated 2 files...]'));
+  assert.ok(diff.includes('[...truncated 1 file...]'));
 });
 
 test('keeps only whole lines from an oversized file before the marker', () => {

@@ -271,7 +271,14 @@ export function getAvailableTemplateVars(): string {
  * reached. For the first file that overflows, keeps its leading lines (headers,
  * hunk headers and hunk content) as far as the budget allows. All subsequent
  * files are dropped and a `[...truncated N file(s)...]` marker is appended.
+ * `N` counts only fully dropped files; a partially kept file is not counted.
  */
+function truncationMarker(filesTruncated: number): string {
+  if (filesTruncated === 0) return '\n[...truncated]';
+  const fileWord = filesTruncated === 1 ? 'file' : 'files';
+  return `\n[...truncated ${filesTruncated} ${fileWord}...]`;
+}
+
 export function truncateDiff(diff: string, maxSize: number): { diff: string; info: TruncationInfo } {
   if (diff.length <= maxSize) {
     return {
@@ -296,8 +303,7 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
     remaining = Math.max(0, remaining - separatorLength);
 
     const filesTruncatedIfKept = totalFiles - (fullyKept + 1);
-    const fileWordIfKept = filesTruncatedIfKept === 1 ? 'file' : 'files';
-    const markerLengthIfKept = `\n[...truncated ${filesTruncatedIfKept} ${fileWordIfKept}...]`.length;
+    const markerLengthIfKept = truncationMarker(filesTruncatedIfKept).length;
     const separatorBeforeMarker = 1;
 
     if (section.length + markerLengthIfKept + separatorBeforeMarker <= remaining) {
@@ -308,9 +314,7 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
       // Partial: keep as many leading lines of this file as fit, reserving space for the marker
       const lines = section.split('\n');
       const partialLines: string[] = [];
-      const truncatedFiles = totalFiles - fullyKept;
-      const truncatedWord = truncatedFiles === 1 ? 'file' : 'files';
-      const markerReserve = 1 + `\n[...truncated ${truncatedFiles} ${truncatedWord}...]`.length;
+      const markerReserve = 1 + truncationMarker(totalFiles - fullyKept).length;
 
       for (const line of lines) {
         const lineCost = line.length + 1; // +1 for trailing newline
@@ -326,9 +330,8 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
     }
   }
 
-  const filesTruncated = totalFiles - fullyKept;
-  const fileWord = filesTruncated === 1 ? 'file' : 'files';
-  const marker = `\n[...truncated ${filesTruncated} ${fileWord}...]`;
+  const filesTruncated = totalFiles - fullyKept - (partialFile ? 1 : 0);
+  const marker = truncationMarker(filesTruncated);
   const content = kept.join('\n');
   const separator = content.length > 0 ? '\n' : '';
   const contentBudget = Math.max(0, maxSize - separator.length - marker.length);
