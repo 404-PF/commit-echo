@@ -308,10 +308,13 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
       // Partial: keep as many leading lines of this file as fit, reserving space for the marker
       const lines = section.split('\n');
       const partialLines: string[] = [];
+      const truncatedFiles = totalFiles - fullyKept;
+      const truncatedWord = truncatedFiles === 1 ? 'file' : 'files';
+      const markerReserve = 1 + `\n[...truncated ${truncatedFiles} ${truncatedWord}...]`.length;
 
       for (const line of lines) {
         const lineCost = line.length + 1; // +1 for trailing newline
-        if (lineCost > remaining - 20) break;
+        if (lineCost > remaining - markerReserve) break;
         partialLines.push(line);
         remaining -= lineCost;
       }

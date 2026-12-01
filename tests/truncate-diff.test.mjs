@@ -42,7 +42,7 @@ test('passes through empty diff unchanged', () => {
 });
 
 test('truncates single file that exceeds the limit', () => {
-  const tinyLimit = 80;
+  const tinyLimit = 90;
   const { diff, info } = truncateDiff(FILE_A, tinyLimit);
 
   assert.equal(info.wasTruncated, true);
@@ -108,7 +108,7 @@ test('counts a file clipped at the exact section-separator boundary', () => {
   const { diff, info } = truncateDiff(twoFileDiff, limit);
 
   assert.equal(twoFileDiff.length, limit + 1);
-  assert.equal(diff.length, limit);
+  assert.ok(diff.length <= limit);
   assert.equal(info.filesTruncated, 1);
   assert.ok(diff.includes('[...truncated 1 file...]'));
 });
@@ -121,6 +121,22 @@ test('reserves truncation marker space before keeping a file whole', () => {
   assert.equal(info.filesTruncated, 2);
   assert.ok(!diff.includes('+added'));
   assert.ok(diff.includes('[...truncated 2 files...]'));
+});
+
+test('keeps only whole lines from an oversized file before the marker', () => {
+  const body = Array.from({ length: 200 }, (_, i) => `+const value${i} = ${'x'.repeat(i % 37)};`).join('\n');
+  const bigFile = `diff --git a/src/app.ts b/src/app.ts\nindex abc..def 100644\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,1 +1,200 @@\n${body}`;
+  const originalLines = new Set(bigFile.split('\n'));
+
+  for (let limit = 120; limit < 400; limit += 7) {
+    const { diff } = truncateDiff(bigFile, limit);
+    assert.ok(diff.length <= limit);
+    const markerIndex = diff.lastIndexOf('\n[...truncated');
+    const keptLines = diff.slice(0, markerIndex).split('\n').filter((line) => line.length > 0);
+    for (const line of keptLines) {
+      assert.ok(originalLines.has(line), `partial line at limit ${limit}: ${JSON.stringify(line)}`);
+    }
+  }
 });
 
 test('truncates all files when limit is extremely small', () => {
