@@ -327,6 +327,85 @@ async function generateWithSpinner(
   }
 }
 
+async function resolveSuggestionDiff(
+  options: { autoCommit?: boolean },
+  prompts: SuggestPromptAdapter,
+): Promise<DiffResult | undefined> {
+  const stagedDiff = getStagedDiff();
+  if (stagedDiff.hasChanges) {
+    return stagedDiff;
+  }
+
+  const unstagedDiff = getUnstagedDiff();
+  if (!unstagedDiff.hasChanges) {
+    outro(pc.yellow('No changes detected in your working directory.'));
+    return undefined;
+  }
+
+  if (!options.autoCommit) {
+    let useUnstaged: boolean | symbol = false;
+    try {
+      useUnstaged = await prompts.confirm({
+        message: 'No staged changes found. Use unstaged changes for suggestions?',
+        initialValue: false,
+      });
+    } catch {
+      useUnstaged = false;
+    }
+
+    if (isCancel(useUnstaged) || !useUnstaged) {
+      outro(pc.yellow('Cancelled. Stage changes with `git add` and try again.'));
+      return undefined;
+    }
+  }
+
+  return unstagedDiff;
+}
+
+async function printDryRunPreview(
+  preview: { diff: string; info: TruncationInfo },
+  profile: StyleProfile,
+  config: Config,
+): Promise<boolean> {
+  const vars = {
+    diff: preview.diff,
+    profile: formatProfile(profile),
+    branch: getBranchName(),
+    message: getLastCommitMessage(),
+  };
+
+  let sysPrompt = '';
+  let usrPrompt = '';
+  try {
+    [sysPrompt, usrPrompt] = await resolvePrompts(profile, vars, config);
+  } catch (err) {
+    outro(pc.red(`Failed to load template: ${err instanceof Error ? err.message : String(err)}`));
+    return false;
+  }
+
+  console.log(
+    formatDryRunOutput(
+      preview.diff,
+      vars.profile,
+      sysPrompt,
+      usrPrompt,
+      preview.info.wasTruncated ? preview.info : undefined,
+    ),
+  );
+  outro(pc.green('Dry run complete.'));
+  return true;
+}
+
+function printDiffPreview(preview: { diff: string; info: TruncationInfo }): void {
+  console.log(pc.bold('Diff being analyzed:'));
+  console.log(pc.dim(preview.diff));
+  console.log('');
+  if (preview.info.wasTruncated) {
+    console.log(pc.dim('The diff above is truncated to match maxDiffSize.'));
+    console.log('');
+  }
+}
+
 export async function suggestCommand(
   options: {
     commit?: boolean;
@@ -385,93 +464,26 @@ export async function suggestCommand(
     config.maxDiffSize = parsed;
   }
 
-  let diffResult: DiffResult;
-
+  let diffResult: DiffResult | undefined;
   try {
-    diffResult = getStagedDiff();
-
-    if (!diffResult.hasChanges) {
-      const unstagedDiff = getUnstagedDiff();
-      if (!unstagedDiff.hasChanges) {
-        outro(pc.yellow('No changes detected in your working directory.'));
-        return true;
-      }
-
-      if (!options.autoCommit) {
-        let useUnstaged: boolean | symbol;
-        try {
-          useUnstaged = await prompts.confirm({
-            message: 'No staged changes found. Use unstaged changes for suggestions?',
-            initialValue: false,
-          });
-        } catch {
-          outro(pc.yellow('Cancelled. Stage changes with `git add` and try again.'));
-          return true;
-        }
-
-        if (isCancel(useUnstaged) || !useUnstaged) {
-          outro(pc.yellow('Cancelled. Stage changes with `git add` and try again.'));
-          return true;
-        }
-      }
-
-      diffResult = unstagedDiff;
-    }
+    diffResult = await resolveSuggestionDiff(options, prompts);
   } catch (err) {
     outro(pc.red(`Failed to read git diff: ${err instanceof Error ? err.message : String(err)}`));
     return false;
   }
-
-  const profile = await buildProfile(config.historySize);
-  const needsPreview = options.dryRun || options.showDiff;
-  const preview = needsPreview ? truncateDiff(diffResult.diff, config.maxDiffSize) : undefined;
-  const getPreview = () => {
-    if (!preview) {
-      throw new Error('diff preview requested without dry-run or show-diff');
-    }
-    return preview;
-  };
-
-  if (options.dryRun) {
-    const { diff: truncatedDiff, info: truncation } = getPreview();
-    const vars = {
-      diff: truncatedDiff,
-      profile: formatProfile(profile),
-      branch: getBranchName(),
-      message: getLastCommitMessage(),
-    };
-
-    let sysPrompt = '';
-    let usrPrompt = '';
-    try {
-      [sysPrompt, usrPrompt] = await resolvePrompts(profile, vars, config);
-    } catch (err) {
-      outro(pc.red(`Failed to load template: ${err instanceof Error ? err.message : String(err)}`));
-      return false;
-    }
-
-    console.log(
-      formatDryRunOutput(
-        truncatedDiff,
-        vars.profile,
-        sysPrompt,
-        usrPrompt,
-        truncation.wasTruncated ? truncation : undefined,
-      ),
-    );
-    outro(pc.green('Dry run complete.'));
+  if (!diffResult) {
     return true;
   }
 
-  if (options.showDiff) {
-    const { diff: truncatedDiff, info: truncation } = getPreview();
-    console.log(pc.bold('Diff being analyzed:'));
-    console.log(pc.dim(truncatedDiff));
-    console.log('');
-    if (truncation.wasTruncated) {
-      console.log(pc.dim('The diff above is truncated to match maxDiffSize.'));
-      console.log('');
-    }
+  const profile = await buildProfile(config.historySize);
+  const preview = options.dryRun || options.showDiff ? truncateDiff(diffResult.diff, config.maxDiffSize) : undefined;
+
+  if (preview && options.dryRun) {
+    return printDryRunPreview(preview, profile, config);
+  }
+
+  if (preview && options.showDiff) {
+    printDiffPreview(preview);
   }
 
   if (options.autoCommit && !diffResult.staged) {
