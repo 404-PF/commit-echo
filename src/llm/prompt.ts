@@ -264,6 +264,12 @@ export function getAvailableTemplateVars(): string {
   ].join('\n');
 }
 
+function truncationMarker(filesTruncated: number): string {
+  if (filesTruncated === 0) return '\n[...truncated]';
+  const fileWord = filesTruncated === 1 ? 'file' : 'files';
+  return `\n[...truncated ${filesTruncated} ${fileWord}...]`;
+}
+
 /**
  * Truncate a diff string to fit within `maxSize` characters.
  *
@@ -272,13 +278,8 @@ export function getAvailableTemplateVars(): string {
  * hunk headers and hunk content) as far as the budget allows. All subsequent
  * files are dropped and a `[...truncated N file(s)...]` marker is appended.
  * `N` counts only fully dropped files; a partially kept file is not counted.
+ * `info.filesTruncated` counts every affected file, including a partially kept one.
  */
-function truncationMarker(filesTruncated: number): string {
-  if (filesTruncated === 0) return '\n[...truncated]';
-  const fileWord = filesTruncated === 1 ? 'file' : 'files';
-  return `\n[...truncated ${filesTruncated} ${fileWord}...]`;
-}
-
 export function truncateDiff(diff: string, maxSize: number): { diff: string; info: TruncationInfo } {
   if (diff.length <= maxSize) {
     return {
@@ -330,8 +331,9 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
     }
   }
 
-  const filesTruncated = totalFiles - fullyKept - (partialFile ? 1 : 0);
-  const marker = truncationMarker(filesTruncated);
+  const filesAffected = totalFiles - fullyKept;
+  const droppedFiles = filesAffected - (partialFile ? 1 : 0);
+  const marker = truncationMarker(droppedFiles);
   const content = kept.join('\n');
   const separator = content.length > 0 ? '\n' : '';
   const contentBudget = Math.max(0, maxSize - separator.length - marker.length);
@@ -339,7 +341,12 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
 
   return {
     diff: result,
-    info: { wasTruncated: true, originalSize: diff.length, truncatedSize: result.length, filesTruncated },
+    info: {
+      wasTruncated: true,
+      originalSize: diff.length,
+      truncatedSize: result.length,
+      filesTruncated: filesAffected,
+    },
   };
 }
 

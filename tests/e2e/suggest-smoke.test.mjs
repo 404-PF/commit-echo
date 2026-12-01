@@ -822,7 +822,7 @@ test('suggest --show-diff prints the truncated staged diff before generating sug
     rootPrefix: 'commit-echo-show-diff-staged-',
     content: '1. feat: inspect staged diff',
     readme: ['# fixture', '', ...Array.from({ length: 40 }, (_, i) => `line ${i}`)].join('\n') + '\n',
-    maxDiffSize: 120,
+    maxDiffSize: 200,
   });
 
   const result = await runCli(['suggest', '--show-diff', '--yes'], { cwd: repo, env: cliEnvFor(home) });
@@ -832,10 +832,12 @@ test('suggest --show-diff prints the truncated staged diff before generating sug
   assert.equal(result.code, 0);
   assert.match(stdout, /Diff being analyzed:/);
   assert.match(stdout, /diff --git a\/README\.md b\/README\.md/);
+  assert.match(stdout, /^ # fixture$/m);
   assert.match(stdout, /\[\.\.\.truncated\]/);
   assert.ok(stdout.indexOf('Diff being analyzed:') < stdout.indexOf('Suggestions generated:'));
   assert.match(stdout, /Selected:\s+feat: inspect staged diff/);
   assert.match(stderr, /Diff truncated:/);
+  assert.match(requests.at(-1).messages[1].content, /^ # fixture$/m);
   assert.match(requests.at(-1).messages[1].content, /\[\.\.\.truncated\]/);
   assert.equal(extractPromptDiff(requests.at(-1).messages[1].content), extractShownDiff(stdout));
 });
