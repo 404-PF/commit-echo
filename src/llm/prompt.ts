@@ -268,8 +268,8 @@ export function getAvailableTemplateVars(): string {
  * Truncate a diff string to fit within `maxSize` characters.
  *
  * Preserves full file sections (diff --git headers + hunks) until the limit is
- * reached. For the first file that overflows, keeps its header lines (diff --git,
- * index, ---, +++) and first @@ hunk header if space allows. All subsequent
+ * reached. For the first file that overflows, keeps its leading lines (headers,
+ * hunk headers and hunk content) as far as the budget allows. All subsequent
  * files are dropped and a `[...truncated N file(s)...]` marker is appended.
  */
 export function truncateDiff(diff: string, maxSize: number): { diff: string; info: TruncationInfo } {
@@ -305,33 +305,19 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
       remaining -= section.length;
       fullyKept++;
     } else {
-      // Partial: keep header lines of this file
+      // Partial: keep as many leading lines of this file as fit, reserving space for the marker
       const lines = section.split('\n');
-      const headerLines: string[] = [];
+      const partialLines: string[] = [];
 
       for (const line of lines) {
-        const isMeta =
-          line.startsWith('diff --git') ||
-          line.startsWith('index ') ||
-          line.startsWith('--- ') ||
-          line.startsWith('+++ ');
-
         const lineCost = line.length + 1; // +1 for trailing newline
-
-        if (isMeta && lineCost <= remaining - 20) {
-          headerLines.push(line);
-          remaining -= lineCost;
-        } else if (line.startsWith('@@') && lineCost <= remaining - 20) {
-          headerLines.push(line);
-          remaining -= lineCost;
-          break; // stop after @@ hunk header
-        } else {
-          break;
-        }
+        if (lineCost > remaining - 20) break;
+        partialLines.push(line);
+        remaining -= lineCost;
       }
 
-      if (headerLines.length > 0) {
-        partialFile = headerLines.join('\n');
+      if (partialLines.length > 0) {
+        partialFile = partialLines.join('\n');
         kept.push(partialFile);
       }
     }

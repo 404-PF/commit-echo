@@ -68,6 +68,22 @@ test('keeps a single-file truncation within an extremely small limit', () => {
   assert.ok(diff.length <= 10);
 });
 
+test('keeps hunk content of an oversized single file within the limit', () => {
+  const body = Array.from({ length: 400 }, (_, i) => `+const value${i} = ${i};`).join('\n');
+  const bigFile = `diff --git a/src/app.ts b/src/app.ts\nindex abc..def 100644\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,1 +1,400 @@\n${body}`;
+  assert.ok(bigFile.length > 5000);
+
+  const limit = 1000;
+  const { diff, info } = truncateDiff(bigFile, limit);
+
+  assert.equal(info.wasTruncated, true);
+  assert.ok(diff.length <= limit);
+  assert.ok(diff.includes('+const value0 = 0;'));
+  assert.ok(diff.includes('+const value1 = 1;'));
+  assert.ok(!diff.includes('+const value399 = 399;'));
+  assert.ok(diff.endsWith('[...truncated 1 file...]'));
+});
+
 test('truncates multiple files keeping first fully and partially keeping second', () => {
   const twoFileDiff = FILE_A + '\n' + FILE_B;
   // Set limit to fit FILE_A but not both
