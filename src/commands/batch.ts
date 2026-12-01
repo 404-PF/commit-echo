@@ -154,7 +154,7 @@ export async function batchCommand(
 
   // Verify API key once
   const apiKey = requireApiKeyOrReport(config);
-  if (!apiKey) {
+  if (apiKey === undefined) {
     return false;
   }
 

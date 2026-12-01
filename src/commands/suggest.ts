@@ -499,7 +499,7 @@ export async function suggestCommand(
   }
 
   const apiKey = requireApiKeyOrReport(config);
-  if (!apiKey) {
+  if (apiKey === undefined) {
     return false;
   }
   while (true) {
