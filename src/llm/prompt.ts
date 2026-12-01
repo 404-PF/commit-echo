@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { StyleProfile, ChatMessage, TruncationInfo, Config, Suggestion } from '../types.js';
+import { getErrorMessage } from '../utils/errors.js';
 
 function buildStyleGuidance(profile: StyleProfile): string {
   if (profile.totalCommits === 0) {
@@ -118,7 +119,7 @@ export async function loadTemplateFile(
   try {
     raw = await readFile(templatePath, 'utf-8');
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     throw new Error(`Failed to read template file "${templatePath}": ${msg}`);
   }
 

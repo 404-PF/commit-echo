@@ -11,6 +11,7 @@ import { showVerboseInfo, commitVerifiedStagedDiff } from './suggest.js';
 
 export { commitVerifiedStagedDiff };
 import type { Config, Suggestion, TruncationInfo } from '../types.js';
+import { getErrorMessage } from '../utils/errors.js';
 
 export interface BatchResult {
   repo: string;
@@ -96,7 +97,7 @@ async function commitAndRecord(
   try {
     ({ result: commitResult, committedDiff } = commitVerifiedStagedDiff(repoPath, diff, message, body));
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     console.log(`    ${pc.red(`✖ Commit failed: ${msg}`)}`);
     return { ok: false, message: msg };
   }
@@ -110,7 +111,7 @@ async function commitAndRecord(
       provider: config.provider,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     console.warn(pc.yellow(`⚠ Commit succeeded (${commitResult.hash}) but failed to record in history: ${msg}`));
   }
 
@@ -150,7 +151,7 @@ export async function batchCommand(
   try {
     config = await loadOrPromptConfig();
   } catch (err) {
-    outro(pc.red(err instanceof Error ? err.message : 'Configuration error'));
+    outro(pc.red(getErrorMessage(err, 'Configuration error')));
     return false;
   }
 
@@ -159,7 +160,7 @@ export async function batchCommand(
   try {
     apiKey = assertApiKeyAvailable(config);
   } catch (err) {
-    outro(pc.red(err instanceof Error ? err.message : 'Missing API key'));
+    outro(pc.red(getErrorMessage(err, 'Missing API key')));
     return false;
   }
 
@@ -222,7 +223,7 @@ export async function batchCommand(
       model = result.model;
       truncation = result.truncation;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = getErrorMessage(err);
       console.log(`    ${pc.red(`✖ Failed to generate suggestions: ${msg}`)}\n`);
       record('failed', msg);
       continue;

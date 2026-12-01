@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import type { Config } from '../types.js';
+import { hasErrorCode } from '../utils/errors.js';
 
 export const DEFAULT_HISTORY_SIZE = 50;
 export const DEFAULT_MAX_DIFF_SIZE = 4000;
@@ -257,7 +258,7 @@ export async function saveConfig(config: Config): Promise<void> {
     try {
       await rename(tmpPath, configPath);
     } catch (error) {
-      if (error instanceof Error && (error as NodeJS.ErrnoException).code === 'EEXIST') {
+      if (hasErrorCode(error, 'EEXIST')) {
         // Windows cannot rename over an existing file. Fall back to a
         // non-atomic replace; permissions are still enforced by the chmod below.
         await rm(configPath, { force: true });
