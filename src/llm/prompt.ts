@@ -264,13 +264,21 @@ export function getAvailableTemplateVars(): string {
   ].join('\n');
 }
 
+function truncationMarker(filesTruncated: number): string {
+  if (filesTruncated === 0) return '\n[...truncated]';
+  const fileWord = filesTruncated === 1 ? 'file' : 'files';
+  return `\n[...truncated ${filesTruncated} ${fileWord}...]`;
+}
+
 /**
  * Truncate a diff string to fit within `maxSize` characters.
  *
  * Preserves full file sections (diff --git headers + hunks) until the limit is
- * reached. For the first file that overflows, keeps its header lines (diff --git,
- * index, ---, +++) and first @@ hunk header if space allows. All subsequent
+ * reached. For the first file that overflows, keeps its leading lines (headers,
+ * hunk headers and hunk content) as far as the budget allows. All subsequent
  * files are dropped and a `[...truncated N file(s)...]` marker is appended.
+ * `N` counts only fully dropped files; a partially kept file is not counted.
+ * `info.filesTruncated` counts every affected file, including a partially kept one.
  */
 export function truncateDiff(diff: string, maxSize: number): { diff: string; info: TruncationInfo } {
   if (diff.length <= maxSize) {
@@ -296,8 +304,7 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
     remaining = Math.max(0, remaining - separatorLength);
 
     const filesTruncatedIfKept = totalFiles - (fullyKept + 1);
-    const fileWordIfKept = filesTruncatedIfKept === 1 ? 'file' : 'files';
-    const markerLengthIfKept = `\n[...truncated ${filesTruncatedIfKept} ${fileWordIfKept}...]`.length;
+    const markerLengthIfKept = truncationMarker(filesTruncatedIfKept).length;
     const separatorBeforeMarker = 1;
 
     if (section.length + markerLengthIfKept + separatorBeforeMarker <= remaining) {
@@ -305,41 +312,28 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
       remaining -= section.length;
       fullyKept++;
     } else {
-      // Partial: keep header lines of this file
+      // Partial: keep as many leading lines of this file as fit, reserving space for the marker
       const lines = section.split('\n');
-      const headerLines: string[] = [];
+      const partialLines: string[] = [];
+      const markerReserve = 1 + truncationMarker(totalFiles - fullyKept).length;
 
       for (const line of lines) {
-        const isMeta =
-          line.startsWith('diff --git') ||
-          line.startsWith('index ') ||
-          line.startsWith('--- ') ||
-          line.startsWith('+++ ');
-
         const lineCost = line.length + 1; // +1 for trailing newline
-
-        if (isMeta && lineCost <= remaining - 20) {
-          headerLines.push(line);
-          remaining -= lineCost;
-        } else if (line.startsWith('@@') && lineCost <= remaining - 20) {
-          headerLines.push(line);
-          remaining -= lineCost;
-          break; // stop after @@ hunk header
-        } else {
-          break;
-        }
+        if (lineCost > remaining - markerReserve) break;
+        partialLines.push(line);
+        remaining -= lineCost;
       }
 
-      if (headerLines.length > 0) {
-        partialFile = headerLines.join('\n');
+      if (partialLines.length > 0) {
+        partialFile = partialLines.join('\n');
         kept.push(partialFile);
       }
     }
   }
 
-  const filesTruncated = totalFiles - fullyKept;
-  const fileWord = filesTruncated === 1 ? 'file' : 'files';
-  const marker = `\n[...truncated ${filesTruncated} ${fileWord}...]`;
+  const filesAffected = totalFiles - fullyKept;
+  const droppedFiles = filesAffected - (partialFile ? 1 : 0);
+  const marker = truncationMarker(droppedFiles);
   const content = kept.join('\n');
   const separator = content.length > 0 ? '\n' : '';
   const contentBudget = Math.max(0, maxSize - separator.length - marker.length);
@@ -347,7 +341,12 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
 
   return {
     diff: result,
-    info: { wasTruncated: true, originalSize: diff.length, truncatedSize: result.length, filesTruncated },
+    info: {
+      wasTruncated: true,
+      originalSize: diff.length,
+      truncatedSize: result.length,
+      filesTruncated: filesAffected,
+    },
   };
 }
 

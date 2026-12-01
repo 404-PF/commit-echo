@@ -81,7 +81,7 @@ test('dry-run truncation output matches the real prompt payload', () => {
     info.wasTruncated ? info : undefined,
   );
 
-  assert.match(output, /\[\.\.\.truncated 1 file\.\.\.\]/);
+  assert.match(output, /\[\.\.\.truncated\]/);
   assert.match(
     output,
     new RegExp(`${info.originalSize} -> ${info.truncatedSize} chars across ${info.filesTruncated} file\\(s\\)`),

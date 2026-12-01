@@ -42,7 +42,7 @@ test('passes through empty diff unchanged', () => {
 });
 
 test('truncates single file that exceeds the limit', () => {
-  const tinyLimit = 80;
+  const tinyLimit = 90;
   const { diff, info } = truncateDiff(FILE_A, tinyLimit);
 
   assert.equal(info.wasTruncated, true);
@@ -53,8 +53,8 @@ test('truncates single file that exceeds the limit', () => {
   assert.ok(diff.includes('diff --git a/src/a.ts b/src/a.ts'));
   assert.ok(diff.includes('index abc..def 100644'));
 
-  // Truncation marker should be present
-  assert.ok(diff.includes('[...truncated 1 file...]'));
+  // Partially kept file is affected but not counted as dropped
+  assert.ok(diff.endsWith('[...truncated]'));
 
   // Body content should be removed (partial truncation)
   assert.ok(!diff.includes('+added'));
@@ -66,6 +66,23 @@ test('keeps a single-file truncation within an extremely small limit', () => {
   assert.equal(info.wasTruncated, true);
   assert.ok(info.truncatedSize <= 10);
   assert.ok(diff.length <= 10);
+});
+
+test('keeps hunk content of an oversized single file within the limit', () => {
+  const body = Array.from({ length: 400 }, (_, i) => `+const value${i} = ${i};`).join('\n');
+  const bigFile = `diff --git a/src/app.ts b/src/app.ts\nindex abc..def 100644\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,1 +1,400 @@\n${body}`;
+  assert.ok(bigFile.length > 5000);
+
+  const limit = 1000;
+  const { diff, info } = truncateDiff(bigFile, limit);
+
+  assert.equal(info.wasTruncated, true);
+  assert.ok(diff.length <= limit);
+  assert.ok(diff.includes('+const value0 = 0;'));
+  assert.ok(diff.includes('+const value1 = 1;'));
+  assert.ok(!diff.includes('+const value399 = 399;'));
+  assert.equal(info.filesTruncated, 1);
+  assert.ok(diff.endsWith('[...truncated]'));
 });
 
 test('truncates multiple files keeping first fully and partially keeping second', () => {
@@ -83,18 +100,18 @@ test('truncates multiple files keeping first fully and partially keeping second'
 
   // Second file header should be present if space allows
   assert.ok(diff.includes('diff --git a/src/b.ts b/src/b.ts'));
-  assert.ok(diff.includes('[...truncated 1 file...]'));
+  assert.ok(diff.endsWith('[...truncated]'));
 });
 
-test('counts a file clipped at the exact section-separator boundary', () => {
+test('does not count a file clipped at the exact section-separator boundary as dropped', () => {
   const twoFileDiff = FILE_A + '\n' + FILE_B;
   const limit = FILE_A.length + FILE_B.length;
   const { diff, info } = truncateDiff(twoFileDiff, limit);
 
   assert.equal(twoFileDiff.length, limit + 1);
-  assert.equal(diff.length, limit);
+  assert.ok(diff.length <= limit);
   assert.equal(info.filesTruncated, 1);
-  assert.ok(diff.includes('[...truncated 1 file...]'));
+  assert.ok(diff.endsWith('[...truncated]'));
 });
 
 test('reserves truncation marker space before keeping a file whole', () => {
@@ -104,7 +121,23 @@ test('reserves truncation marker space before keeping a file whole', () => {
 
   assert.equal(info.filesTruncated, 2);
   assert.ok(!diff.includes('+added'));
-  assert.ok(diff.includes('[...truncated 2 files...]'));
+  assert.ok(diff.includes('[...truncated 1 file...]'));
+});
+
+test('keeps only whole lines from an oversized file before the marker', () => {
+  const body = Array.from({ length: 200 }, (_, i) => `+const value${i} = ${'x'.repeat(i % 37)};`).join('\n');
+  const bigFile = `diff --git a/src/app.ts b/src/app.ts\nindex abc..def 100644\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,1 +1,200 @@\n${body}`;
+  const originalLines = new Set(bigFile.split('\n'));
+
+  for (let limit = 120; limit < 400; limit += 7) {
+    const { diff } = truncateDiff(bigFile, limit);
+    assert.ok(diff.length <= limit);
+    const markerIndex = diff.lastIndexOf('\n[...truncated');
+    const keptLines = diff.slice(0, markerIndex).split('\n').filter((line) => line.length > 0);
+    for (const line of keptLines) {
+      assert.ok(originalLines.has(line), `partial line at limit ${limit}: ${JSON.stringify(line)}`);
+    }
+  }
 });
 
 test('truncates all files when limit is extremely small', () => {
