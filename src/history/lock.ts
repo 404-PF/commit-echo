@@ -1,6 +1,7 @@
 import { readFile, open, unlink, rename, link } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { hasErrorCode } from '../utils/errors.js';
 
 const HISTORY_LOCK_RETRY_MS = 25;
 const HISTORY_LOCK_STALE_MS = 60_000;
@@ -8,10 +9,6 @@ const HISTORY_LOCK_TIMEOUT_MS = HISTORY_LOCK_STALE_MS + 10_000;
 const HISTORY_LOCK_HEARTBEAT_MS = 15_000;
 const HISTORY_LOCK_TAKEOVER_SUFFIX = '.takeover';
 const HISTORY_LOCK_LEASE_LOST_MESSAGE = 'Commit history lock lease was lost while updating history';
-
-function hasErrorCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
-}
 
 function isRetryableHistoryLockError(error: unknown): boolean {
   if (hasErrorCode(error, 'EEXIST')) return true;

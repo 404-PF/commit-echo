@@ -9,6 +9,7 @@ import type { DiffResult } from './diff.js';
 import { loadConfig } from '../config/store.js';
 import { appendEntry, buildProfile } from '../history/store.js';
 import { generateSuggestions } from '../llm/client.js';
+import { getErrorMessage, hasErrorCode } from '../utils/errors.js';
 
 const MANAGED_HOOK_MARKER = '# commit-echo managed hook';
 const PREPARE_COMMIT_MSG_HOOK_NAME = 'prepare-commit-msg';
@@ -92,15 +93,11 @@ function resolvePendingEntryPath(): string {
   return resolveGitPath(PENDING_HOOK_ENTRY_FILE);
 }
 
-function isNotFoundError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
-}
-
 async function lstatIfExists(path: string): Promise<Awaited<ReturnType<typeof lstat>> | null> {
   try {
     return await lstat(path);
   } catch (error) {
-    if (isNotFoundError(error)) {
+    if (hasErrorCode(error, 'ENOENT')) {
       return null;
     }
     throw error;
@@ -801,13 +798,13 @@ export async function runPrepareCommitMsgHook(
       }
 
       await clearPendingEntryFile(deps.removePendingEntryFile);
-      const message = deadline.timeoutError?.message ?? (err instanceof Error ? err.message : String(err));
+      const message = deadline.timeoutError?.message ?? getErrorMessage(err);
       deps.warn('commit-echo hook: ' + message);
       return;
     }
 
     await clearPendingEntryFile(deps.removePendingEntryFile);
-    const message = err instanceof Error ? err.message : String(err);
+    const message = getErrorMessage(err);
     deps.warn('commit-echo hook: ' + message);
   } finally {
     deadline.dispose();
@@ -856,7 +853,7 @@ export async function runPostCommitHook(
 
     await deps.appendHistoryEntry(entry);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = getErrorMessage(err);
     deps.warn(`commit-echo hook: ${message}`);
   } finally {
     await clearPendingEntryFile(deps.removePendingEntryFile);

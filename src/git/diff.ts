@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, normalize, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { hasErrorCode } from '../utils/errors.js';
 
 export interface DiffResult {
   diff: string;
@@ -122,7 +123,7 @@ export function getGitExecutable(): string {
 
 function toGitRepoCheckError(err: unknown): Error {
   const nodeErr = err as NodeJS.ErrnoException & { stderr?: string };
-  if (nodeErr.code === 'ENOENT') {
+  if (hasErrorCode(err, 'ENOENT')) {
     return new Error('git is not installed or not found in a supported location');
   }
   const stderr = nodeErr.stderr?.trim();

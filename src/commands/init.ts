@@ -24,6 +24,7 @@ import type { Config } from '../types.js';
 import { getAvailableTemplateVars } from '../llm/prompt.js';
 import { installCommitHooks, uninstallCommitHooks } from '../git/hook.js';
 import type { UninstalledCommitHooks } from '../git/hook.js';
+import { getErrorMessage } from '../utils/errors.js';
 
 export const normalizeBaseUrl = trimTrailingSlashes;
 
@@ -133,7 +134,7 @@ async function uninstallHooksCommand(): Promise<void> {
       process.exitCode = 1;
     }
   } catch (err) {
-    console.error(pc.red(`Could not uninstall commit-echo hooks: ${err instanceof Error ? err.message : String(err)}`));
+    console.error(pc.red(`Could not uninstall commit-echo hooks: ${getErrorMessage(err)}`));
     process.exitCode = 1;
   }
 }
@@ -387,7 +388,7 @@ async function persistSetup(
     console.log(`  prepare-commit-msg: ${prepareCommitMsgPath}`);
     console.log(`  post-commit: ${postCommitPath}`);
   } catch (err) {
-    throw new Error(`Could not install commit-echo hooks: ${err instanceof Error ? err.message : String(err)}`, {
+    throw new Error(`Could not install commit-echo hooks: ${getErrorMessage(err)}`, {
       cause: err,
     });
   }
@@ -404,7 +405,7 @@ async function testConfiguration(config: Config, provider: ProviderSetup, effect
     testSpinner.stop(pc.green(`Connected successfully using ${pc.bold(modelName)}.`));
     return true;
   } catch (err) {
-    testSpinner.stop(pc.red(`Connection failed: ${err instanceof Error ? err.message : 'Unknown error'}`));
+    testSpinner.stop(pc.red(`Connection failed: ${getErrorMessage(err, 'Unknown error')}`));
     const proceed = await confirm({
       message: 'Connection test failed. Save configuration anyway?',
       initialValue: false,

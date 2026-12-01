@@ -10,6 +10,7 @@ import { initCommand } from './commands/init.js';
 import { suggestCommand } from './commands/suggest.js';
 import { historyCommand } from './commands/history.js';
 import { configCommand, configSetCommand } from './commands/config.js';
+import { getErrorMessage } from './utils/errors.js';
 import { batchCommand } from './commands/batch.js';
 import { completionCommand } from './commands/completion.js';
 import { getAvailableTemplateVars } from './llm/prompt.js';
@@ -25,7 +26,7 @@ async function runCliCommand(action: CliCommandAction, options: { json?: boolean
       process.exitCode = 1;
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = getErrorMessage(err);
     if (options.json) {
       console.log(JSON.stringify({ error: message }, null, 2));
     } else {

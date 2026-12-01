@@ -30,6 +30,7 @@ import { NO_SUGGESTIONS_ERROR, resolvePrompts, toSuggestions, truncateDiff } fro
 import { appendEntry, buildProfile, formatProfile } from '../history/store.js';
 
 import { getStreamingProvider } from '../providers/index.js';
+import { getErrorMessage } from '../utils/errors.js';
 
 type SuggestPromptAdapter = {
   confirm: typeof confirm;
@@ -213,7 +214,7 @@ async function commitWithVerifiedIndexSnapshot(
       selected.body,
     ));
   } catch (err) {
-    outro(pc.red(`Commit failed: ${err instanceof Error ? err.message : 'Unknown error'}`));
+    outro(pc.red(`Commit failed: ${getErrorMessage(err, 'Unknown error')}`));
     process.exitCode = 1;
     return false;
   }
@@ -228,7 +229,7 @@ async function commitWithVerifiedIndexSnapshot(
       provider: config.provider,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     console.warn(pc.yellow(`⚠ Commit succeeded but failed to record in history: ${msg}`));
   }
 
@@ -250,7 +251,7 @@ async function generateStreamingSuggestions(
   try {
     streamProvider = getStreamingProvider(config.provider);
   } catch (err) {
-    outro(pc.red(err instanceof Error ? err.message : 'Streaming not supported'));
+    outro(pc.red(getErrorMessage(err, 'Streaming not supported')));
     return { ok: false };
   }
 
@@ -288,7 +289,7 @@ async function generateStreamingSuggestions(
     }
   } catch (err) {
     process.stdout.write('\n');
-    const message = err instanceof Error ? err.message : 'Unknown error';
+    const message = getErrorMessage(err, 'Unknown error');
     outro(pc.red(`Streaming failed: ${message}`));
     return { ok: false };
   }
@@ -321,7 +322,7 @@ async function generateWithSpinner(
     return { ok: true, suggestions: result.suggestions, model: result.model, truncation: result.truncation };
   } catch (err) {
     genSpinner.stop(pc.red('Failed to generate suggestions.'));
-    const message = err instanceof Error ? err.message : 'Unknown error';
+    const message = getErrorMessage(err, 'Unknown error');
     outro(pc.red(message));
     return { ok: false };
   }
@@ -379,7 +380,7 @@ async function printDryRunPreview(
   try {
     [sysPrompt, usrPrompt] = await resolvePrompts(profile, vars, config);
   } catch (err) {
-    outro(pc.red(`Failed to load template: ${err instanceof Error ? err.message : String(err)}`));
+    outro(pc.red(`Failed to load template: ${getErrorMessage(err)}`));
     return false;
   }
 
@@ -431,7 +432,7 @@ export async function suggestCommand(
   try {
     checkGitRepo();
   } catch (err) {
-    outro(pc.red(err instanceof Error ? err.message : 'Not a git repository.'));
+    outro(pc.red(getErrorMessage(err, 'Not a git repository.')));
     return false;
   }
 
@@ -446,7 +447,7 @@ export async function suggestCommand(
   try {
     config = await loadOrPromptConfig();
   } catch (err) {
-    outro(pc.red(err instanceof Error ? err.message : 'Configuration error'));
+    outro(pc.red(getErrorMessage(err, 'Configuration error')));
     return false;
   }
 
@@ -468,7 +469,7 @@ export async function suggestCommand(
   try {
     diffResult = await resolveSuggestionDiff(options, prompts);
   } catch (err) {
-    outro(pc.red(`Failed to read git diff: ${err instanceof Error ? err.message : String(err)}`));
+    outro(pc.red(`Failed to read git diff: ${getErrorMessage(err)}`));
     return false;
   }
   if (!diffResult) {
@@ -502,7 +503,7 @@ export async function suggestCommand(
   try {
     apiKey = assertApiKeyAvailable(config);
   } catch (err) {
-    outro(pc.red(err instanceof Error ? err.message : 'Missing API key'));
+    outro(pc.red(getErrorMessage(err, 'Missing API key')));
     return false;
   }
   while (true) {
@@ -583,7 +584,7 @@ export async function suggestCommand(
       }
       break;
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
+      const message = getErrorMessage(err, 'Unknown error');
       outro(pc.red(message));
       return false;
     }

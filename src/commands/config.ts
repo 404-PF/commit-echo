@@ -16,6 +16,7 @@ import {
 import { CUSTOM_PROVIDER_KEY, getProviderInfo, getValidProviderKeys } from '../providers/index.js';
 import { trimTrailingSlashes } from '../providers/request.js';
 import type { Config } from '../types.js';
+import { getErrorMessage, hasErrorCode } from '../utils/errors.js';
 
 type ConfigCommandOptions = {
   json?: boolean;
@@ -59,7 +60,7 @@ function resolveTemplatePathValue(rawValue: string): string {
   try {
     templateStats = statSync(rawValue);
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+    if (hasErrorCode(error, 'ENOENT')) {
       throw new Error(`templatePath does not exist: ${rawValue}`);
     }
     throw new Error(`templatePath is not readable: ${rawValue}`);
@@ -283,7 +284,7 @@ export async function configSetCommand(key: string, value: string): Promise<void
     updatedConfig = updateConfigFromRawValue(nextConfig, key, value);
   } catch (error) {
     intro(pc.bold(pc.cyan('commit-echo config')));
-    outro(pc.red(error instanceof Error ? error.message : String(error)));
+    outro(pc.red(getErrorMessage(error)));
     process.exitCode = 1;
     return;
   }
