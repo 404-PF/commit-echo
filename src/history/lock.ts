@@ -10,6 +10,18 @@ const HISTORY_LOCK_HEARTBEAT_MS = 15_000;
 const HISTORY_LOCK_TAKEOVER_SUFFIX = '.takeover';
 const HISTORY_LOCK_LEASE_LOST_MESSAGE = 'Commit history lock lease was lost while updating history';
 
+function isHistoryLockStale(mtimeMs: number, now: number): boolean {
+  return now - mtimeMs > HISTORY_LOCK_STALE_MS;
+}
+
+function historyLockTakeoverPath(lockPath: string): string {
+  return `${lockPath}${HISTORY_LOCK_TAKEOVER_SUFFIX}`;
+}
+
+function historyLockTimeoutError(historyPath: string): Error {
+  return new Error(`Timed out waiting to update commit history: ${historyPath}`);
+}
+
 function isRetryableHistoryLockError(error: unknown): boolean {
   if (hasErrorCode(error, 'EEXIST')) return true;
   if (process.platform !== 'win32') return false;
@@ -104,13 +116,13 @@ async function releaseHistoryLockTakeover(takeoverPath: string, claimToken: stri
 }
 
 async function hasHistoryLockTakeover(lockPath: string): Promise<boolean> {
-  const takeover = `${lockPath}${HISTORY_LOCK_TAKEOVER_SUFFIX}`;
+  const takeover = historyLockTakeoverPath(lockPath);
   try {
     const lock = await open(takeover, 'r');
     const stats = await lock.stat();
     await lock.close();
 
-    if (Date.now() - stats.mtimeMs > HISTORY_LOCK_STALE_MS) {
+    if (isHistoryLockStale(stats.mtimeMs, Date.now())) {
       await unlink(takeover).catch(() => {});
       return false;
     }
@@ -125,11 +137,11 @@ async function hasHistoryLockTakeover(lockPath: string): Promise<boolean> {
 async function removeStaleHistoryLock(lockPath: string): Promise<void> {
   try {
     const lockSnapshot = await readHistoryLockSnapshot(lockPath);
-    if (Date.now() - lockSnapshot.mtimeMs <= HISTORY_LOCK_STALE_MS) return;
+    if (!isHistoryLockStale(lockSnapshot.mtimeMs, Date.now())) return;
 
     // Claim this stale lock generation with an exclusive marker. Other
     // waiters must leave the marker and lock alone until its claimant finishes.
-    const takeoverPath = `${lockPath}${HISTORY_LOCK_TAKEOVER_SUFFIX}`;
+    const takeoverPath = historyLockTakeoverPath(lockPath);
     const claimToken = randomUUID();
     try {
       const takeover = await open(takeoverPath, 'wx', 0o600);
@@ -144,7 +156,7 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
       const currentSnapshot = await readHistoryLockSnapshot(lockPath);
       if (
         currentSnapshot.ownerToken === lockSnapshot.ownerToken &&
-        Date.now() - currentSnapshot.mtimeMs > HISTORY_LOCK_STALE_MS
+        isHistoryLockStale(currentSnapshot.mtimeMs, Date.now())
       ) {
         // Atomically detach the lock before verifying to prevent a race where
         // the owner releases and a new writer acquires between our check and unlink.
@@ -152,7 +164,7 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
         await rename(lockPath, staleRemovalPath);
         try {
           const detachedSnapshot = await readHistoryLockSnapshot(staleRemovalPath);
-          const stillStale = Date.now() - detachedSnapshot.mtimeMs > HISTORY_LOCK_STALE_MS;
+          const stillStale = isHistoryLockStale(detachedSnapshot.mtimeMs, Date.now());
           if (detachedSnapshot.ownerToken === lockSnapshot.ownerToken && stillStale) {
             await unlink(staleRemovalPath);
           } else {
@@ -179,9 +191,7 @@ export async function acquireHistoryLock(historyPath: string): Promise<() => Pro
 
   while (true) {
     if (await hasHistoryLockTakeover(lockPath)) {
-      if (Date.now() >= deadline) {
-        throw new Error(`Timed out waiting to update commit history: ${historyPath}`);
-      }
+      if (Date.now() >= deadline) throw historyLockTimeoutError(historyPath);
       await waitForHistoryLockRetry();
       continue;
     }
@@ -216,9 +226,7 @@ export async function acquireHistoryLock(historyPath: string): Promise<() => Pro
       if (hasErrorCode(error, 'EEXIST')) {
         await removeStaleHistoryLock(lockPath);
       }
-      if (Date.now() >= deadline) {
-        throw new Error(`Timed out waiting to update commit history: ${historyPath}`);
-      }
+      if (Date.now() >= deadline) throw historyLockTimeoutError(historyPath);
       await waitForHistoryLockRetry();
     }
   }
