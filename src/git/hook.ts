@@ -563,20 +563,18 @@ export async function installCommitHooks(cliPath = process.argv[1] ?? 'dist/inde
     cliPath === process.argv[1] ? fileURLToPath(new URL('../index.js', import.meta.url)) : cliPath;
 
   checkGitRepo();
-  let installed: InstalledHookChange[] = [];
+  let postCommit: InstalledHookChange | undefined;
+  let prepareCommitMsg: InstalledHookChange | undefined;
   try {
-    installed = [await installManagedHook(POST_COMMIT_HOOK_NAME, resolvedCliPath)];
-    installed = [...installed, await installManagedHook(PREPARE_COMMIT_MSG_HOOK_NAME, resolvedCliPath)];
+    postCommit = await installManagedHook(POST_COMMIT_HOOK_NAME, resolvedCliPath);
+    prepareCommitMsg = await installManagedHook(PREPARE_COMMIT_MSG_HOOK_NAME, resolvedCliPath);
   } catch (error) {
-    const rollbackOrder = [...installed];
-    rollbackOrder.reverse();
-    for (const change of rollbackOrder) {
-      await change.rollback().catch(() => {});
-    }
+    await prepareCommitMsg?.rollback().catch(() => {});
+    await postCommit?.rollback().catch(() => {});
     throw error;
   }
 
-  return { prepareCommitMsgPath: installed[1].path, postCommitPath: installed[0].path };
+  return { prepareCommitMsgPath: prepareCommitMsg.path, postCommitPath: postCommit.path };
 }
 
 export async function installPrepareCommitMsgHook(cliPath = process.argv[1] ?? 'dist/index.js'): Promise<string> {
@@ -587,22 +585,24 @@ export async function installPrepareCommitMsgHook(cliPath = process.argv[1] ?? '
 export async function uninstallCommitHooks(): Promise<UninstalledCommitHooks> {
   checkGitRepo();
 
-  const results = [];
+  const buckets: Record<HookUninstallAction, string[]> = {
+    restored: [],
+    removed: [],
+    skipped: [],
+    missing: [],
+    unreadable: [],
+  };
   for (const hookName of [PREPARE_COMMIT_MSG_HOOK_NAME, POST_COMMIT_HOOK_NAME]) {
+    let result: { path: string; action: HookUninstallAction };
     try {
-      results.push(await uninstallManagedHook(hookName));
+      result = await uninstallManagedHook(hookName);
     } catch {
-      results.push({ path: resolveHookPath(hookName), action: 'unreadable' as const });
+      result = { path: resolveHookPath(hookName), action: 'unreadable' };
     }
+    buckets[result.action].push(result.path);
   }
 
-  return {
-    restored: results.filter((result) => result.action === 'restored').map((result) => result.path),
-    removed: results.filter((result) => result.action === 'removed').map((result) => result.path),
-    skipped: results.filter((result) => result.action === 'skipped').map((result) => result.path),
-    missing: results.filter((result) => result.action === 'missing').map((result) => result.path),
-    unreadable: results.filter((result) => result.action === 'unreadable').map((result) => result.path),
-  };
+  return buckets;
 }
 
 function buildPendingHookEntry(config: Config, diff: string): string {
