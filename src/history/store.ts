@@ -1,4 +1,4 @@
-import { appendFile, mkdir, open } from 'node:fs/promises';
+import { mkdir, open } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
 import type { CommitEntry, StyleProfile } from '../types.js';
@@ -166,7 +166,19 @@ export async function appendEntry(entry: CommitEntry): Promise<void> {
 
   const releaseHistoryLock = await acquireHistoryLock(historyPath);
   try {
-    await appendFile(historyPath, JSON.stringify(entry) + '\n', 'utf-8');
+    const history = await open(historyPath, 'a+');
+    try {
+      const { size } = await history.stat();
+      let prefix = '';
+      if (size > 0) {
+        const lastByte = Buffer.alloc(1);
+        await readHistoryChunk(history, lastByte, size - 1, 1);
+        if (lastByte[0] !== 0x0a) prefix = '\n';
+      }
+      await history.appendFile(prefix + JSON.stringify(entry) + '\n', 'utf-8');
+    } finally {
+      await history.close();
+    }
   } finally {
     await releaseHistoryLock();
   }
