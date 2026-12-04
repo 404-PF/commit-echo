@@ -118,7 +118,7 @@ function shellQuoteLiteral(value: string): string {
 }
 
 function shellQuote(value: string): string {
-  return shellQuoteLiteral(toShellPath(value));
+  return shellQuoteLiteral(process.platform === 'win32' ? toShellPath(value) : value);
 }
 
 function legacyPathSuffix(value: string): string {
