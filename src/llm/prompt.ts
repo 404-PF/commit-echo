@@ -281,6 +281,50 @@ function truncationMarker(filesTruncated: number): string {
  * `N` counts only fully dropped files; a partially kept file is not counted.
  * `info.filesTruncated` counts every affected file, including a partially kept one.
  */
+function keepLeadingLines(
+  section: string,
+  budget: number,
+  markerReserve: number,
+): { text: string | null; consumed: number } {
+  const partialLines: string[] = [];
+  let consumed = 0;
+
+  for (const line of section.split('\n')) {
+    const lineCost = line.length + 1; // +1 for trailing newline
+    if (lineCost > budget - consumed - markerReserve) break;
+    partialLines.push(line);
+    consumed += lineCost;
+  }
+
+  return {
+    text: partialLines.length > 0 ? partialLines.join('\n') : null,
+    consumed,
+  };
+}
+
+function assembleTruncatedDiff(
+  kept: string[],
+  marker: string,
+  maxSize: number,
+  originalSize: number,
+  filesAffected: number,
+): { diff: string; info: TruncationInfo } {
+  const content = kept.join('\n');
+  const separator = content.length > 0 ? '\n' : '';
+  const contentBudget = Math.max(0, maxSize - separator.length - marker.length);
+  const result = `${content.slice(0, contentBudget)}${separator}${marker}`.slice(0, maxSize);
+
+  return {
+    diff: result,
+    info: {
+      wasTruncated: true,
+      originalSize,
+      truncatedSize: result.length,
+      filesTruncated: filesAffected,
+    },
+  };
+}
+
 export function truncateDiff(diff: string, maxSize: number): { diff: string; info: TruncationInfo } {
   if (diff.length <= maxSize) {
     return {
@@ -313,20 +357,11 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
       remaining -= section.length;
       fullyKept++;
     } else {
-      // Partial: keep as many leading lines of this file as fit, reserving space for the marker
-      const lines = section.split('\n');
-      const partialLines: string[] = [];
       const markerReserve = 1 + truncationMarker(totalFiles - fullyKept).length;
-
-      for (const line of lines) {
-        const lineCost = line.length + 1; // +1 for trailing newline
-        if (lineCost > remaining - markerReserve) break;
-        partialLines.push(line);
-        remaining -= lineCost;
-      }
-
-      if (partialLines.length > 0) {
-        partialFile = partialLines.join('\n');
+      const partial = keepLeadingLines(section, remaining, markerReserve);
+      remaining -= partial.consumed;
+      if (partial.text !== null) {
+        partialFile = partial.text;
         kept.push(partialFile);
       }
     }
@@ -334,21 +369,7 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
 
   const filesAffected = totalFiles - fullyKept;
   const droppedFiles = filesAffected - (partialFile ? 1 : 0);
-  const marker = truncationMarker(droppedFiles);
-  const content = kept.join('\n');
-  const separator = content.length > 0 ? '\n' : '';
-  const contentBudget = Math.max(0, maxSize - separator.length - marker.length);
-  const result = `${content.slice(0, contentBudget)}${separator}${marker}`.slice(0, maxSize);
-
-  return {
-    diff: result,
-    info: {
-      wasTruncated: true,
-      originalSize: diff.length,
-      truncatedSize: result.length,
-      filesTruncated: filesAffected,
-    },
-  };
+  return assembleTruncatedDiff(kept, truncationMarker(droppedFiles), maxSize, diff.length, filesAffected);
 }
 
 export function parseSuggestions(content: string, count: number = 3): { message: string; body?: string }[] {
