@@ -271,16 +271,6 @@ function truncationMarker(filesTruncated: number): string {
   return `\n[...truncated ${filesTruncated} ${fileWord}...]`;
 }
 
-/**
- * Truncate a diff string to fit within `maxSize` characters.
- *
- * Preserves full file sections (diff --git headers + hunks) until the limit is
- * reached. For the first file that overflows, keeps its leading lines (headers,
- * hunk headers and hunk content) as far as the budget allows. All subsequent
- * files are dropped and a `[...truncated N file(s)...]` marker is appended.
- * `N` counts only fully dropped files; a partially kept file is not counted.
- * `info.filesTruncated` counts every affected file, including a partially kept one.
- */
 function keepLeadingLines(
   section: string,
   budget: number,
@@ -325,6 +315,16 @@ function assembleTruncatedDiff(
   };
 }
 
+/**
+ * Truncate a diff string to fit within `maxSize` characters.
+ *
+ * Preserves full file sections (diff --git headers + hunks) until the limit is
+ * reached. For the first file that overflows, keeps its leading lines (headers,
+ * hunk headers and hunk content) as far as the budget allows. All subsequent
+ * files are dropped and a `[...truncated N file(s)...]` marker is appended.
+ * `N` counts only fully dropped files; a partially kept file is not counted.
+ * `info.filesTruncated` counts every affected file, including a partially kept one.
+ */
 export function truncateDiff(diff: string, maxSize: number): { diff: string; info: TruncationInfo } {
   if (diff.length <= maxSize) {
     return {
