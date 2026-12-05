@@ -14,23 +14,43 @@ type HistoryJsonOutput = {
   totalCommits: number;
 };
 
-/** Build the script-friendly payload used by `commit-echo history --json`. */
-async function getHistoryJsonOutput(): Promise<HistoryJsonOutput> {
+type HistorySnapshot =
+  | { status: 'no-config' }
+  | { status: 'empty' }
+  | { status: 'ok'; profile: StyleProfile; recentCommits: CommitEntry[]; totalCommits: number };
+
+/** Load config, profile, and recent commits (oldest first) once for both output modes. */
+async function loadHistorySnapshot(): Promise<HistorySnapshot> {
   if (!configExists()) {
-    return { profile: null, recentCommits: [], totalCommits: 0 };
+    return { status: 'no-config' };
   }
 
   const config = await loadConfig();
   const total = await countEntries();
 
   if (total === 0) {
-    return { profile: null, recentCommits: [], totalCommits: 0 };
+    return { status: 'empty' };
   }
 
   const profile = await buildProfile(config.historySize);
   const recentCommits = (await loadEntries(5)).reverse();
 
-  return { profile, recentCommits, totalCommits: total };
+  return { status: 'ok', profile, recentCommits, totalCommits: total };
+}
+
+/** Build the script-friendly payload used by `commit-echo history --json`. */
+async function getHistoryJsonOutput(): Promise<HistoryJsonOutput> {
+  const snapshot = await loadHistorySnapshot();
+
+  if (snapshot.status !== 'ok') {
+    return { profile: null, recentCommits: [], totalCommits: 0 };
+  }
+
+  return {
+    profile: snapshot.profile,
+    recentCommits: snapshot.recentCommits,
+    totalCommits: snapshot.totalCommits,
+  };
 }
 
 /** Render commit history either as human CLI output or machine-readable JSON. */
@@ -42,30 +62,25 @@ export async function historyCommand(options: HistoryCommandOptions = {}): Promi
 
   intro(pc.bold(pc.cyan('commit-echo history')));
 
-  if (!configExists()) {
+  const snapshot = await loadHistorySnapshot();
+
+  if (snapshot.status === 'no-config') {
     outro(pc.yellow('No configuration found. Run `commit-echo init` first.'));
     return;
   }
 
-  const config = await loadConfig();
-  const total = await countEntries();
-
-  if (total === 0) {
+  if (snapshot.status === 'empty') {
     outro(pc.yellow('No commit history yet. Commit messages will be saved after you accept suggestions.'));
     return;
   }
 
-  const profile = await buildProfile(config.historySize);
-
   console.log(pc.bold('\n📊  Style Profile\n'));
-  console.log(pc.dim(formatProfile(profile)));
+  console.log(pc.dim(formatProfile(snapshot.profile)));
   console.log();
 
-  const recent = await loadEntries(5);
-
-  if (recent.length > 0) {
+  if (snapshot.recentCommits.length > 0) {
     console.log(pc.bold('📝  Recent Commits\n'));
-    for (const entry of recent.reverse()) {
+    for (const entry of snapshot.recentCommits) {
       const date = new Date(entry.timestamp).toLocaleDateString();
       const firstLine = entry.message.split('\n')[0] ?? '';
       console.log(`  ${pc.dim(date)} ${firstLine}`);
@@ -73,5 +88,5 @@ export async function historyCommand(options: HistoryCommandOptions = {}): Promi
     console.log();
   }
 
-  outro(`Total commits tracked: ${pc.bold(String(total))}`);
+  outro(`Total commits tracked: ${pc.bold(String(snapshot.totalCommits))}`);
 }
