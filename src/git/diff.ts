@@ -324,23 +324,7 @@ function getUntrackedDiff(cwd = process.cwd()): string {
 
   try {
     const env = getGitEnv({ GIT_INDEX_FILE: tempIndex });
-    const addResult = spawnSync(
-      getGitExecutable(),
-      ['--literal-pathspecs', 'add', '--intent-to-add', '--pathspec-from-file=-', '--pathspec-file-nul'],
-      {
-        cwd,
-        encoding: 'utf-8',
-        env,
-        input: `${pathspecs.join('\0')}\0`,
-        maxBuffer: GIT_DIFF_MAX_BUFFER,
-        stdio: 'pipe',
-      },
-    );
-    if (addResult.error) throw addResult.error;
-    if (addResult.status !== 0) {
-      const detail = [addResult.stderr, addResult.stdout].filter(Boolean).join('\n').trim();
-      throw new Error(detail || `git add --intent-to-add exited with code ${addResult.status}`);
-    }
+    stageIntentToAddInTempIndex(cwd, pathspecs, env);
 
     return runGitSync(['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--', ...pathspecs], {
       cwd,
@@ -352,6 +336,34 @@ function getUntrackedDiff(cwd = process.cwd()): string {
   }
 }
 
+function stageIntentToAddInTempIndex(cwd: string, pathspecs: string[], env: NodeJS.ProcessEnv): void {
+  const addResult = spawnSync(
+    getGitExecutable(),
+    ['--literal-pathspecs', 'add', '--intent-to-add', '--pathspec-from-file=-', '--pathspec-file-nul'],
+    {
+      cwd,
+      encoding: 'utf-8',
+      env,
+      input: `${pathspecs.join('\0')}\0`,
+      maxBuffer: GIT_DIFF_MAX_BUFFER,
+      stdio: 'pipe',
+    },
+  );
+  if (addResult.error) throw addResult.error;
+  if (addResult.status !== 0) {
+    const detail = [addResult.stderr, addResult.stdout].filter(Boolean).join('\n').trim();
+    throw new Error(detail || `git add --intent-to-add exited with code ${addResult.status}`);
+  }
+}
+
+// Parts are separated by a newline unless the previous part already ends with a line break (\n or \r).
+function joinDiffParts(parts: string[]): string {
+  return parts.reduce((combined, part) => {
+    if (!combined) return part;
+    return combined.endsWith('\n') || combined.endsWith('\r') ? combined + part : combined + '\n' + part;
+  }, '');
+}
+
 export function getUnstagedDiff(cwd = process.cwd()): DiffResult {
   const untrackedAwareDiff = getUntrackedDiff(cwd);
   const trackedDiff = runGitSync(['diff', '--no-color', '--no-ext-diff'], {
@@ -360,10 +372,7 @@ export function getUnstagedDiff(cwd = process.cwd()): DiffResult {
     maxBuffer: GIT_DIFF_MAX_BUFFER,
   });
   const parts = [trackedDiff, untrackedAwareDiff].filter((part) => part.trim().length > 0);
-  const diff = parts.reduce((combined, part) => {
-    if (!combined) return part;
-    return combined.endsWith('\n') || combined.endsWith('\r') ? combined + part : combined + '\n' + part;
-  }, '');
+  const diff = joinDiffParts(parts);
   return {
     diff,
     hasChanges: diff.length > 0,
