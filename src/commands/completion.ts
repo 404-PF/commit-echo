@@ -120,13 +120,19 @@ const GLOBAL_OPTIONS: readonly SubcommandOption[] = [
 const SUBCOMMAND_NAMES: readonly string[] = SUBCOMMANDS.map((s) => s.name);
 const SHELL_NAMES_LIST: string = VALID_SHELLS.join(' ');
 const CONFIG_KEYS_LIST: string = CONFIG_SET_KEYS.join(' ');
-const VALUE_TAKING_FLAGS: ReadonlySet<string> = new Set(
-  SUBCOMMANDS.flatMap((s) => s.options.filter((o) => o.value).map((o) => o.flag)),
-);
+/** Value-taking options, deduplicated by long flag in first-occurrence order. */
+const VALUE_OPTIONS: readonly SubcommandOption[] = SUBCOMMANDS.flatMap((s) => s.options)
+  .filter((o) => o.value)
+  .filter((o, i, all) => all.findIndex((p) => p.flag === o.flag) === i);
 
 /** Returns all flag forms (short + long) for an option, long form first. */
 function allFlags(o: SubcommandOption): string[] {
   return o.short ? [o.flag, o.short] : [o.flag];
+}
+
+/** Returns the flag forms for an option, short form first. */
+function valueOptionForms(o: SubcommandOption): string[] {
+  return o.short ? [o.short, o.flag] : [o.flag];
 }
 
 /** Escapes single quotes for safe use inside zsh single-quoted strings. */
@@ -172,8 +178,7 @@ function generateBashScript(): string {
   // Flags that consume a value; skip completion after one of these.
   // Rendered as a `case` pattern list so we don't depend on extglob.
   // Also match the glued form: `--model=gpt-4` (anything after `=` is the value).
-  const valueFlagCases = [...VALUE_TAKING_FLAGS]
-    .flatMap((f) => [`${f}) return 0 ;;`, `${f}=*) return 0 ;;`])
+  const valueFlagCases = VALUE_OPTIONS.flatMap((o) => [`${o.flag}) return 0 ;;`, `${o.flag}=*) return 0 ;;`])
     .map((line) => `    ${line}`)
     .join('\n');
 
@@ -394,11 +399,7 @@ ${joined}`;
   // Value-taking flags, with their short forms (if any) and the glued
   // --flag=value form. We also include each short form (e.g. '-m') so that
   // 'commit-echo suggest -m <TAB>' doesn't try to complete the model value.
-  const valueFlagPatterns = [...VALUE_TAKING_FLAGS].flatMap((f) => {
-    const opt = SUBCOMMANDS.flatMap((s) => s.options).find((o) => o.flag === f);
-    const forms = opt?.short ? [opt.short, f] : [f];
-    return forms.flatMap((form) => [form, `${form}=*`]);
-  });
+  const valueFlagPatterns = VALUE_OPTIONS.flatMap(valueOptionForms).flatMap((form) => [form, `${form}=*`]);
   const valueFlags = valueFlagPatterns.map((f) => `'${f}'`).join(' ');
 
   return `# fish completion for commit-echo                           -*- shell-script -*-
@@ -538,11 +539,8 @@ function generatePowerShellScript(): string {
   }).join('\n');
 
   // Value-taking flags, including short forms (e.g. -m for --model).
-  const valueFlags = [...VALUE_TAKING_FLAGS]
-    .flatMap((f) => {
-      const opt = SUBCOMMANDS.flatMap((s) => s.options).find((o) => o.flag === f);
-      return opt?.short ? [`'${opt.short}'`, `'${f}'`] : [`'${f}'`];
-    })
+  const valueFlags = VALUE_OPTIONS.flatMap(valueOptionForms)
+    .map((f) => `'${f}'`)
     .join(', ');
 
   return String.raw`# PowerShell completion for commit-echo
