@@ -4,7 +4,7 @@ import pc from 'picocolors';
 
 import type { Config, Provider, StyleProfile, Suggestion, TruncationInfo } from '../types.js';
 
-import { loadOrPromptConfig, parsePositiveInteger } from '../config/store.js';
+import { parsePositiveInteger } from '../config/store.js';
 
 import {
   checkGitRepo,
@@ -23,11 +23,13 @@ import {
   type DiffResult,
 } from '../git/diff.js';
 
-import { assertApiKeyAvailable, generateSuggestions, generateSuggestionsStream } from '../llm/client.js';
+import { generateSuggestions, generateSuggestionsStream } from '../llm/client.js';
 
 import { NO_SUGGESTIONS_ERROR, resolvePrompts, toSuggestions, truncateDiff } from '../llm/prompt.js';
 
 import { appendEntry, buildProfile, formatProfile } from '../history/store.js';
+
+import { loadConfigOrReport, requireApiKeyOrReport } from './preflight.js';
 
 import { getStreamingProvider } from '../providers/index.js';
 import { getErrorMessage } from '../utils/errors.js';
@@ -443,11 +445,8 @@ export async function suggestCommand(
     return true;
   }
 
-  let config: Config;
-  try {
-    config = await loadOrPromptConfig();
-  } catch (err) {
-    outro(pc.red(getErrorMessage(err, 'Configuration error')));
+  const config = await loadConfigOrReport();
+  if (!config) {
     return false;
   }
 
@@ -499,11 +498,8 @@ export async function suggestCommand(
     return false;
   }
 
-  let apiKey: string;
-  try {
-    apiKey = assertApiKeyAvailable(config);
-  } catch (err) {
-    outro(pc.red(getErrorMessage(err, 'Missing API key')));
+  const apiKey = requireApiKeyOrReport(config);
+  if (apiKey === undefined) {
     return false;
   }
   while (true) {

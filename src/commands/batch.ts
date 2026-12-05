@@ -2,8 +2,8 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { intro, outro, confirm, select, text, isCancel } from '@clack/prompts';
 import pc from 'picocolors';
-import { loadOrPromptConfig } from '../config/store.js';
-import { assertApiKeyAvailable, generateSuggestions } from '../llm/client.js';
+import { generateSuggestions } from '../llm/client.js';
+import { loadConfigOrReport, requireApiKeyOrReport } from './preflight.js';
 import { buildProfile, appendEntry } from '../history/store.js';
 import { getStagedDiff, hasUnstagedChanges } from '../git/diff.js';
 import type { CommitResult } from '../git/diff.js';
@@ -147,20 +147,14 @@ export async function batchCommand(
   console.log(`\n  Found ${pc.bold(String(repos.length))} repo(s) — checking for changes...\n`);
 
   // Load configuration once (shared across all repos)
-  let config: Config;
-  try {
-    config = await loadOrPromptConfig();
-  } catch (err) {
-    outro(pc.red(getErrorMessage(err, 'Configuration error')));
+  const config = await loadConfigOrReport();
+  if (!config) {
     return false;
   }
 
   // Verify API key once
-  let apiKey: string;
-  try {
-    apiKey = assertApiKeyAvailable(config);
-  } catch (err) {
-    outro(pc.red(getErrorMessage(err, 'Missing API key')));
+  const apiKey = requireApiKeyOrReport(config);
+  if (apiKey === undefined) {
     return false;
   }
 
