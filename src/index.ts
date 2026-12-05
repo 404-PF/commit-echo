@@ -16,6 +16,10 @@ import { completionCommand } from './commands/completion.js';
 import { getAvailableTemplateVars } from './llm/prompt.js';
 import { runPostCommitHook, runPrepareCommitMsgHook } from './git/hook.js';
 
+function isAutoAccept(opts: { yes?: boolean; auto?: boolean }): boolean {
+  return Boolean(opts.yes || opts.auto);
+}
+
 type CliCommandResult = void | boolean;
 type CliCommandAction = () => CliCommandResult | Promise<CliCommandResult>;
 
@@ -132,11 +136,11 @@ program
   .option('--auto', 'Alias for --yes')
   .action(async (options, command) => {
     await runCliCommand(async () => {
-      const globalOpts = program.opts<{ yes?: boolean; auto?: boolean }>();
+      const globalAutoAccept = isAutoAccept(program.opts());
       const noCommit = command.getOptionValueSource('commit') === 'cli' && options.commit === false;
       return suggestCommand({
         commit: options.commit,
-        autoCommit: Boolean(options.yes || options.auto || globalOpts.yes || globalOpts.auto),
+        autoCommit: isAutoAccept(options) || globalAutoAccept,
         verbose: Boolean(options.verbose),
         showDiff: Boolean(options.showDiff),
         model: options.model,
@@ -166,12 +170,12 @@ program
   .option('--auto', 'Alias for --yes')
   .action(async (directory, options) => {
     await runCliCommand(async () => {
-      const globalOpts = program.opts<{ yes?: boolean; auto?: boolean }>();
+      const globalAutoAccept = isAutoAccept(program.opts());
       return batchCommand({
         directory: directory || undefined,
         recursive: Boolean(options.recursive),
         verbose: Boolean(options.verbose),
-        yes: Boolean(options.yes || options.auto || globalOpts.yes || globalOpts.auto),
+        yes: isAutoAccept(options) || globalAutoAccept,
       });
     });
   });
@@ -213,8 +217,7 @@ program.addCommand(hookCommand, { hidden: true });
 
 program.action(async () => {
   await runCliCommand(async () => {
-    const opts = program.opts();
-    return suggestCommand({ commit: true, autoCommit: Boolean(opts.yes || opts.auto) });
+    return suggestCommand({ commit: true, autoCommit: isAutoAccept(program.opts()) });
   });
 });
 
