@@ -71,7 +71,7 @@ async function readHistoryLockSnapshot(lockPath: string): Promise<HistoryLockSna
 }
 
 // `link` fails if a new writer already holds lockPath, so their lock is never clobbered.
-async function restoreDetachedHistoryLock(detachedPath: string, lockPath: string): Promise<void> {
+export async function restoreDetachedHistoryLock(detachedPath: string, lockPath: string): Promise<void> {
   await link(detachedPath, lockPath).catch(() => {});
   await unlink(detachedPath).catch(() => {});
 }

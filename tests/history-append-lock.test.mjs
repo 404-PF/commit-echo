@@ -5,7 +5,7 @@ import { platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { appendEntry } from '../dist/history/store.js';
-import { acquireHistoryLock } from '../dist/history/lock.js';
+import { acquireHistoryLock, restoreDetachedHistoryLock } from '../dist/history/lock.js';
 
 function configDirFor(home) {
   return platform() === 'darwin'
@@ -130,6 +130,41 @@ test('history lock release reports a lease lost to another writer', async () => 
 
     await assert.rejects(release(), /lease was lost/);
     assert.equal(await readFile(lockPath, 'utf-8'), 'other-owner');
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('restoreDetachedHistoryLock restores the lock and removes the detached file', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-restore-'));
+  const lockPath = join(home, 'history.jsonl.lock');
+  const detachedPath = `${lockPath}.detached`;
+
+  try {
+    await writeFile(detachedPath, 'original-owner');
+
+    await restoreDetachedHistoryLock(detachedPath, lockPath);
+
+    assert.equal(await readFile(lockPath, 'utf-8'), 'original-owner');
+    await assert.rejects(readFile(detachedPath, 'utf-8'), { code: 'ENOENT' });
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('restoreDetachedHistoryLock leaves another writer lock and removes the detached file', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-restore-conflict-'));
+  const lockPath = join(home, 'history.jsonl.lock');
+  const detachedPath = `${lockPath}.detached`;
+
+  try {
+    await writeFile(detachedPath, 'original-owner');
+    await writeFile(lockPath, 'competing-owner');
+
+    await restoreDetachedHistoryLock(detachedPath, lockPath);
+
+    assert.equal(await readFile(lockPath, 'utf-8'), 'competing-owner');
+    await assert.rejects(readFile(detachedPath, 'utf-8'), { code: 'ENOENT' });
   } finally {
     await rm(home, { recursive: true, force: true });
   }
