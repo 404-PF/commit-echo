@@ -21,7 +21,7 @@ function unknownProviderError(configProvider: string): Error {
   return new Error(`Unknown provider: '${configProvider}'. Valid providers: ${getValidProviderKeys()}`);
 }
 
-function assertKnownProvider(configProvider: string): void {
+export function assertKnownProvider(configProvider: string): void {
   if (configProvider !== CUSTOM_PROVIDER_KEY && !getProviderInfo(configProvider)) {
     throw unknownProviderError(configProvider);
   }
