@@ -401,6 +401,16 @@ function validateManagedHookBackup(state: ManagedHookState): void {
   if (state.hasBackup && !state.isManagedHook && !state.validOwner) {
     throw new Error(`Refusing to overwrite existing backup at ${state.backupPath}`);
   }
+  if (
+    state.validOwner &&
+    state.backupSnapshot.kind !== 'missing' &&
+    state.hookSnapshot.kind !== 'missing' &&
+    !state.isManagedHook
+  ) {
+    throw new Error(
+      `Refusing to reinstall over replaced hook at ${state.hookPath}; it still has the original hook backup at ${state.backupPath}. Restore the managed hook or remove the replacement and retry.`,
+    );
+  }
   if (state.hasBackup && state.isManagedHook && !state.referencesBackup && !state.validOwner) {
     throw new Error(`Refusing to use unowned backup at ${state.backupPath}`);
   }
