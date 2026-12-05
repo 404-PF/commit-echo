@@ -401,10 +401,9 @@ function validateManagedHookBackup(state: ManagedHookState): void {
   if (state.hasBackup && !state.isManagedHook && !state.validOwner) {
     throw new Error(`Refusing to overwrite existing backup at ${state.backupPath}`);
   }
-  // A symlink backup only points at the original file, so it can be replaced without losing it.
   if (
     state.validOwner &&
-    state.backupSnapshot.kind === 'file' &&
+    state.backupSnapshot.kind !== 'missing' &&
     state.hookSnapshot.kind !== 'missing' &&
     !state.isManagedHook
   ) {

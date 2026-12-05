@@ -377,17 +377,20 @@ test('installCommitHooks preserves and restores symlink hooks', { skip: process.
 
       rmSync(hookPath);
       symlinkSync(replacementTargetPath, hookPath, 'file');
-      await installCommitHooks(join(repoDir, 'dist', 'index.js'));
+      await assert.rejects(installCommitHooks(join(repoDir, 'dist', 'index.js')), /Refusing to reinstall over replaced hook/);
 
       assert.equal(readFileSync(replacementTargetPath, 'utf-8'), replacement);
       assert.equal(lstatSync(backupPath).isSymbolicLink(), true);
-      assert.equal(readlinkSync(backupPath), replacementTargetPath);
+      assert.equal(readlinkSync(backupPath), targetPath);
+
+      rmSync(hookPath);
+      await installCommitHooks(join(repoDir, 'dist', 'index.js'));
 
       const result = await uninstallCommitHooks();
       assert.equal(result.restored.length, 1);
       assert.equal(result.removed.length, 1);
       assert.equal(lstatSync(hookPath).isSymbolicLink(), true);
-      assert.equal(readlinkSync(hookPath), replacementTargetPath);
+      assert.equal(readlinkSync(hookPath), targetPath);
       assert.equal(readFileSync(targetPath, 'utf-8'), original);
       assert.equal(readFileSync(replacementTargetPath, 'utf-8'), replacement);
       assert.equal(existsSync(backupPath), false);
