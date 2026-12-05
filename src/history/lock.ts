@@ -71,14 +71,9 @@ async function readHistoryLockSnapshot(lockPath: string): Promise<HistoryLockSna
 }
 
 // `link` fails if a new writer already holds lockPath, so their lock is never clobbered.
-// If the restore fails, the detached file is kept: it still holds the original owner's
-// token, so that owner's release will see a mismatch and report the lost lease.
 export async function restoreDetachedHistoryLock(detachedPath: string, lockPath: string): Promise<void> {
-  const restored = await link(detachedPath, lockPath).then(
-    () => true,
-    () => false,
-  );
-  if (restored) await unlink(detachedPath).catch(() => {});
+  await link(detachedPath, lockPath).catch(() => {});
+  await unlink(detachedPath).catch(() => {});
 }
 
 async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<boolean> {
