@@ -4,14 +4,13 @@ import { resolve } from 'node:path';
 import pc from 'picocolors';
 import {
   configExists,
-  DEFAULT_HISTORY_SIZE,
-  DEFAULT_MAX_DIFF_SIZE,
   envValue,
   getBaseUrlError,
   loadConfig,
   loadRawConfig,
   parsePositiveInteger,
   saveConfig,
+  withConfigDefaults,
 } from '../config/store.js';
 import { assertKnownProvider, CUSTOM_PROVIDER_KEY, getProviderInfo } from '../providers/index.js';
 import { trimTrailingSlashes } from '../providers/request.js';
@@ -264,18 +263,7 @@ export async function configSetCommand(key: string, value: string): Promise<void
     return;
   }
 
-  const config = await loadRawConfig();
-  const nextConfig: Config = {
-    provider: config.provider ?? '',
-    model: config.model ?? '',
-    baseUrl: config.baseUrl,
-    apiKey: config.apiKey,
-    historySize: config.historySize ?? DEFAULT_HISTORY_SIZE,
-    maxDiffSize: config.maxDiffSize ?? DEFAULT_MAX_DIFF_SIZE,
-    systemPromptTemplate: config.systemPromptTemplate,
-    userPromptTemplate: config.userPromptTemplate,
-    templatePath: config.templatePath,
-  };
+  const nextConfig = withConfigDefaults(await loadRawConfig());
 
   let updatedConfig: Config;
   try {

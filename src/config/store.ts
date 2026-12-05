@@ -177,6 +177,21 @@ export async function secureConfigPermissions(): Promise<void> {
   }
 }
 
+/** Applies the default values for missing config fields. Does not trim or read env vars. */
+export function withConfigDefaults(raw: Partial<Config>): Config {
+  return {
+    provider: raw.provider ?? '',
+    model: raw.model ?? '',
+    baseUrl: raw.baseUrl,
+    apiKey: raw.apiKey,
+    historySize: raw.historySize ?? DEFAULT_HISTORY_SIZE,
+    maxDiffSize: raw.maxDiffSize ?? DEFAULT_MAX_DIFF_SIZE,
+    systemPromptTemplate: raw.systemPromptTemplate,
+    userPromptTemplate: raw.userPromptTemplate,
+    templatePath: raw.templatePath,
+  };
+}
+
 export function loadConfig(): Promise<Config> {
   const configPath = getConfigPath();
 
@@ -194,15 +209,15 @@ export function loadConfig(): Promise<Config> {
   // removes it and cannot be re-populated by a stale completed load, since we
   // never re-insert the resolved value after awaiting.
   const loadPromise = (async (): Promise<Config> => {
-    const parsed = normalizeRawConfig(await readConfigFile(), configPath);
+    const parsed = withConfigDefaults(normalizeRawConfig(await readConfigFile(), configPath));
 
     // Resolve numeric config values with env var overrides.
     // Env vars take precedence over config file values.
     const envHistorySize = readPositiveIntegerEnvVar('COMMIT_ECHO_HISTORY_SIZE');
     const envMaxDiffSize = readPositiveIntegerEnvVar('COMMIT_ECHO_MAX_DIFF_SIZE');
 
-    const historySize = envHistorySize ?? parsed.historySize ?? DEFAULT_HISTORY_SIZE;
-    const maxDiffSize = envMaxDiffSize ?? parsed.maxDiffSize ?? DEFAULT_MAX_DIFF_SIZE;
+    const historySize = envHistorySize ?? parsed.historySize;
+    const maxDiffSize = envMaxDiffSize ?? parsed.maxDiffSize;
 
     const envBaseUrl = envValue('COMMIT_ECHO_BASE_URL');
     const baseUrl = (envBaseUrl ?? parsed.baseUrl)?.trim();
