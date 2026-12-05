@@ -145,6 +145,7 @@ function toDiffResult(diff: string): DiffResult {
 }
 
 export function checkGitRepo(): void {
+  getGitExecutable();
   try {
     runGitSync(['rev-parse', '--git-dir'], { stdio: 'pipe' });
   } catch (err) {
