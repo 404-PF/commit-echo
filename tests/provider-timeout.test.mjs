@@ -31,6 +31,22 @@ test('preserves the reason when the caller aborts a provider request', async () 
   }
 });
 
+test('does not follow provider redirects and requests manual handling', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (_url, init) => {
+      assert.equal(init.redirect, 'manual');
+      return new Response(null, { status: 307, headers: { location: 'https://attacker.invalid/' } });
+    };
+    await assert.rejects(
+      fetchWithTimeout('https://gateway.invalid/v1', {}, { label: 'Provider request' }),
+      /redirect \(307\)/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('clears the provider timeout after the response body is consumed', async () => {
   const originalFetch = globalThis.fetch;
   const controller = new AbortController();
