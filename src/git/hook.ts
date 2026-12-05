@@ -1,10 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmod, copyFile, lstat, mkdir, readFile, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import type { CommitEntry, Config, Suggestion, StyleProfile } from '../types.js';
-import { checkGitRepo, checkGitRepoWithSignal, getGitExecutable, getStagedDiffWithSignal } from './diff.js';
+import { checkGitRepo, checkGitRepoWithSignal, getStagedDiffWithSignal, runGitSync } from './diff.js';
 import type { DiffResult } from './diff.js';
 import { loadConfig } from '../config/store.js';
 import { appendEntry, buildProfile } from '../history/store.js';
@@ -61,7 +60,7 @@ export interface UninstalledCommitHooks {
 }
 
 function resolveGitPath(gitPath: string): string {
-  return execFileSync(getGitExecutable(), ['rev-parse', '--git-path', gitPath], { encoding: 'utf-8' }).trim();
+  return runGitSync(['rev-parse', '--git-path', gitPath]).trim();
 }
 
 function resolveHookPath(hookName: string): string {
@@ -824,8 +823,7 @@ export async function runPrepareCommitMsgHook(
 export async function runPostCommitHook(
   deps: PostCommitHookDeps = {
     checkGitRepo,
-    readLatestCommitMessage: () =>
-      execFileSync(getGitExecutable(), ['log', '-1', '--pretty=%B'], { encoding: 'utf-8' }).trim(),
+    readLatestCommitMessage: () => runGitSync(['log', '-1', '--pretty=%B']).trim(),
     readPendingEntryFile: async () => readFile(resolvePendingEntryPath(), 'utf-8'),
     appendHistoryEntry: appendEntry,
     removePendingEntryFile: async () => rm(resolvePendingEntryPath(), { force: true }),
