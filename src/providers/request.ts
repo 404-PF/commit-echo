@@ -129,8 +129,17 @@ export async function fetchWithTimeout(
   try {
     const response = await fetch(url, {
       ...init,
+      redirect: 'manual',
       signal: controller.signal,
     });
+
+    if (response.status >= 300 && response.status < 400) {
+      cleanup();
+      await response.body?.cancel().catch(() => {});
+      throw new Error(
+        `${label} returned a redirect (${response.status}); redirects are not followed so credentials and prompts are not sent elsewhere. Update the configured base URL to its final address.`,
+      );
+    }
 
     if (!response.body) {
       cleanup();
