@@ -525,68 +525,85 @@ export async function suggestCommand(
 
     if (options.autoCommit && suggestions.length > 0) {
       const first = suggestions[0]!;
-      if (shouldCommit) {
-        return acceptAndCommit(first, config, diffResult.diff, true, prompts);
-      } else {
-        printSelectedSuggestion(first);
-      }
+      return finishSuggestion(first, config, diffResult.diff, shouldCommit, true, prompts);
+    }
+
+    const result = await selectAndFinish(suggestions, config, diffResult.diff, shouldCommit, prompts);
+    if (result === 'regenerate') {
+      continue;
+    }
+    return result;
+  }
+}
+
+async function selectAndFinish(
+  suggestions: Suggestion[],
+  config: Config,
+  diff: string,
+  shouldCommit: boolean,
+  prompts: SuggestPromptAdapter,
+): Promise<boolean | 'regenerate'> {
+  try {
+    const action = await prompts.select({
+      message: 'Choose an action:',
+      options: [
+        { value: 'select', label: shouldCommit ? 'Select a suggestion to commit' : 'Select a suggestion' },
+        { value: 'regenerate', label: 'Regenerate suggestions' },
+        { value: 'cancel', label: 'Cancel' },
+      ],
+    });
+
+    if (isCancel(action) || action === 'cancel') {
+      outro('Cancelled.');
       return true;
     }
 
-    try {
-      const action = await prompts.select({
-        message: 'Choose an action:',
-        options: [
-          { value: 'select', label: shouldCommit ? 'Select a suggestion to commit' : 'Select a suggestion' },
-          { value: 'regenerate', label: 'Regenerate suggestions' },
-          { value: 'cancel', label: 'Cancel' },
-        ],
-      });
+    if (action === 'regenerate') {
+      return 'regenerate';
+    }
 
-      if (isCancel(action) || action === 'cancel') {
-        outro('Cancelled.');
-        return true;
-      }
+    const suggestionOptions = suggestions.map((s) => ({
+      value: s.index,
+      label: s.message.length > 60 ? s.message.slice(0, 57) + '...' : s.message,
+    }));
 
-      if (action === 'regenerate') {
-        continue;
-      }
+    const selectedIndex = await prompts.select({
+      message: 'Select a commit message:',
+      options: suggestionOptions,
+    });
 
-      const suggestionOptions = suggestions.map((s) => ({
-        value: s.index,
-        label: s.message.length > 60 ? s.message.slice(0, 57) + '...' : s.message,
-      }));
+    if (isCancel(selectedIndex)) {
+      outro('Cancelled.');
+      return true;
+    }
 
-      const selectedIndex = await prompts.select({
-        message: 'Select a commit message:',
-        options: suggestionOptions,
-      });
-
-      if (isCancel(selectedIndex)) {
-        outro('Cancelled.');
-        return true;
-      }
-
-      const selected = suggestions.find((s) => s.index === selectedIndex);
-      if (!selected) {
-        outro(pc.red('Invalid selection.'));
-        return false;
-      }
-
-      if (shouldCommit) {
-        return acceptAndCommit(selected, config, diffResult.diff, false, prompts);
-      } else {
-        printSelectedSuggestion(selected);
-      }
-      break;
-    } catch (err) {
-      const message = getErrorMessage(err, 'Unknown error');
-      outro(pc.red(message));
+    const selected = suggestions.find((s) => s.index === selectedIndex);
+    if (!selected) {
+      outro(pc.red('Invalid selection.'));
       return false;
     }
-  }
 
-  return true;
+    return finishSuggestion(selected, config, diff, shouldCommit, false, prompts);
+  } catch (err) {
+    const message = getErrorMessage(err, 'Unknown error');
+    outro(pc.red(message));
+    return false;
+  }
+}
+
+function finishSuggestion(
+  selected: Suggestion,
+  config: Config,
+  diff: string,
+  shouldCommit: boolean,
+  auto: boolean,
+  prompts: SuggestPromptAdapter,
+): Promise<boolean> {
+  if (shouldCommit) {
+    return acceptAndCommit(selected, config, diff, auto, prompts);
+  }
+  printSelectedSuggestion(selected);
+  return Promise.resolve(true);
 }
 
 async function acceptAndCommit(
