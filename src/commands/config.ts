@@ -13,7 +13,7 @@ import {
   parsePositiveInteger,
   saveConfig,
 } from '../config/store.js';
-import { CUSTOM_PROVIDER_KEY, getProviderInfo, getValidProviderKeys } from '../providers/index.js';
+import { assertKnownProvider, CUSTOM_PROVIDER_KEY, getProviderInfo } from '../providers/index.js';
 import { trimTrailingSlashes } from '../providers/request.js';
 import type { Config } from '../types.js';
 import { getErrorMessage, hasErrorCode } from '../utils/errors.js';
@@ -78,9 +78,7 @@ function resolveTemplatePathValue(rawValue: string): string {
 
 function parseConfigSetValue<K extends ConfigSetKey>(key: K, rawValue: string): ConfigSetValueMap[K] {
   if (key === 'provider') {
-    if (rawValue !== CUSTOM_PROVIDER_KEY && !getProviderInfo(rawValue)) {
-      throw new Error(`Unknown provider: '${rawValue}'. Valid providers: ${getValidProviderKeys()}`);
-    }
+    assertKnownProvider(rawValue);
     return rawValue as ConfigSetValueMap[K];
   }
 
