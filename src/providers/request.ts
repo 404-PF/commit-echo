@@ -137,7 +137,7 @@ export async function fetchWithTimeout(
       cleanup();
       await response.body?.cancel().catch(() => {});
       throw new Error(
-        `${label} returned a redirect (${response.status}) to ${response.headers.get('location') ?? 'an unknown location'}; redirects are not followed so credentials and prompts are not sent elsewhere. Update the configured base URL to its final address.`,
+        `${label} returned a redirect (${response.status}); redirects are not followed so credentials and prompts are not sent elsewhere. Update the configured base URL to its final address.`,
       );
     }
 
