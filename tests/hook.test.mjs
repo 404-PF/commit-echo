@@ -284,15 +284,17 @@ test('installCommitHooks preserves existing hooks and uninstall restores them', 
   }
 });
 
-test('installCommitHooks preserves empty and whitespace-only replacement hooks', async () => {
+test('installCommitHooks refuses to reinstall over empty and whitespace-only replacement hooks', async () => {
   const repoDir = initRepo();
   const hooksDir = join(repoDir, '.git', 'hooks');
   const preparePath = join(hooksDir, 'prepare-commit-msg');
   const postPath = join(hooksDir, 'post-commit');
   const prepareBackupPath = `${preparePath}.commit-echo.bak`;
   const postBackupPath = `${postPath}.commit-echo.bak`;
-  writeFileSync(preparePath, '#!/bin/sh\necho original prepare\n', 'utf-8');
-  writeFileSync(postPath, '#!/bin/sh\necho original post\n', 'utf-8');
+  const originalPrepare = '#!/bin/sh\necho original prepare\n';
+  const originalPost = '#!/bin/sh\necho original post\n';
+  writeFileSync(preparePath, originalPrepare, 'utf-8');
+  writeFileSync(postPath, originalPost, 'utf-8');
 
   try {
     await withCwdAsync(repoDir, async () => {
@@ -303,17 +305,14 @@ test('installCommitHooks preserves empty and whitespace-only replacement hooks',
       writeFileSync(preparePath, emptyPrepare, 'utf-8');
       writeFileSync(postPath, whitespaceOnlyPost, 'utf-8');
 
-      await installCommitHooks(join(repoDir, 'dist', 'index.js'));
-      assert.equal(readFileSync(prepareBackupPath, 'utf-8'), emptyPrepare);
-      assert.equal(readFileSync(postBackupPath, 'utf-8'), whitespaceOnlyPost);
-
-      const result = await uninstallCommitHooks();
-      assert.equal(result.restored.length, 2);
-      assert.equal(result.removed.length, 0);
+      await assert.rejects(
+        () => installCommitHooks(join(repoDir, 'dist', 'index.js')),
+        /Refusing to reinstall over replaced hook/,
+      );
       assert.equal(readFileSync(preparePath, 'utf-8'), emptyPrepare);
       assert.equal(readFileSync(postPath, 'utf-8'), whitespaceOnlyPost);
-      assert.equal(existsSync(prepareBackupPath), false);
-      assert.equal(existsSync(postBackupPath), false);
+      assert.equal(readFileSync(prepareBackupPath, 'utf-8'), originalPrepare);
+      assert.equal(readFileSync(postBackupPath, 'utf-8'), originalPost);
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
@@ -450,6 +449,31 @@ test('installCommitHooks rejects an unowned backup collision and rolls back the 
       assert.equal(readFileSync(preparePath, 'utf-8'), originalHook);
       assert.equal(readFileSync(backupPath, 'utf-8'), existingBackup);
       assert.equal(existsSync(join(hooksDir, 'post-commit')), false);
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test('installCommitHooks keeps the original backup when reinstalling over a replaced hook', async () => {
+  const repoDir = initRepo();
+  const hooksDir = join(repoDir, '.git', 'hooks');
+  const preparePath = join(hooksDir, 'prepare-commit-msg');
+  const backupPath = `${preparePath}.commit-echo.bak`;
+  const originalHook = '#!/bin/sh\necho ORIGINAL_USER_HOOK\n';
+  const replacementHook = '#!/bin/sh\necho MY_NEW_HOOK\n';
+  writeFileSync(preparePath, originalHook, 'utf-8');
+
+  try {
+    await withCwdAsync(repoDir, async () => {
+      await installCommitHooks(join(repoDir, 'dist', 'index.js'));
+      writeFileSync(preparePath, replacementHook, 'utf-8');
+      await assert.rejects(
+        () => installCommitHooks(join(repoDir, 'dist', 'index.js')),
+        /Refusing to reinstall over replaced hook/,
+      );
+      assert.equal(readFileSync(preparePath, 'utf-8'), replacementHook);
+      assert.equal(readFileSync(backupPath, 'utf-8'), originalHook);
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
