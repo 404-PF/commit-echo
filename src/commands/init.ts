@@ -220,9 +220,14 @@ async function promptApiKey(
 
   const storedKey = getStoredApiKeyForProvider(provider.providerKey, provider.baseUrl, storedConfig);
   const envKey = process.env['COMMIT_ECHO_API_KEY']?.trim() || process.env[provider.apiKeyEnv]?.trim() || '';
-  const promptKey = storedKey || envKey || '';
+  const existingKey = getExistingApiKeyForProvider(
+    provider.providerKey,
+    provider.baseUrl,
+    storedConfig,
+    provider.apiKeyEnv,
+  );
 
-  const keyResult = await password(buildApiKeyPrompt(promptKey, provider.apiKeyEnv));
+  const keyResult = await password(buildApiKeyPrompt(existingKey, provider.apiKeyEnv));
   if (isCancel(keyResult)) return null;
 
   return resolveApiKeySelection(keyResult, storedKey, envKey);
@@ -511,14 +516,11 @@ async function runInteractiveSetup(options: { installHook?: boolean; uninstallHo
   await persistSetup(config, options);
 
   const displayKey = config.apiKey ? 'stored in config' : `$${provider.apiKeyEnv}`;
-  const displayUrl =
-    provider.providerKey === CUSTOM_PROVIDER_KEY ? provider.baseUrl : getProviderInfo(provider.providerKey)?.baseUrl;
-
   outro(
     `${pc.green('✓')} Configuration saved.\n` +
       `  Provider: ${pc.cyan(provider.providerKey)}\n` +
       `  Model: ${pc.cyan(config.model)}\n` +
-      `  Endpoint: ${pc.dim(displayUrl ?? '')}\n` +
+      `  Endpoint: ${pc.dim(provider.baseUrl ?? '')}\n` +
       `  API key: ${pc.dim(displayKey)}` +
       buildTemplateInfo(config) +
       `\n\nRun ${pc.bold('commit-echo')} after staging changes to get commit suggestions.`,
