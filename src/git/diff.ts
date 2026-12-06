@@ -299,8 +299,7 @@ function resolveRepoTopLevel(cwd: string): string {
   }).replace(/\n$/, '');
 }
 
-function getUntrackedDiff(cwd = process.cwd()): string {
-  const repoRoot = resolveRepoTopLevel(cwd);
+function getUntrackedDiff(repoRoot: string, cwd: string): string {
   const untrackedEntries = runGitSync(['ls-files', '--others', '--exclude-standard', '-z'], {
     cwd: repoRoot,
     env: getGitEnv(),
@@ -374,9 +373,10 @@ function joinDiffParts(parts: string[]): string {
 }
 
 export function getUnstagedDiff(cwd = process.cwd()): DiffResult {
-  const untrackedAwareDiff = getUntrackedDiff(cwd);
+  const repoRoot = resolveRepoTopLevel(cwd);
+  const untrackedAwareDiff = getUntrackedDiff(repoRoot, cwd);
   const trackedDiff = runGitSync(['diff', '--no-color', '--no-ext-diff'], {
-    cwd: resolveRepoTopLevel(cwd),
+    cwd: repoRoot,
     env: getGitEnv(),
     maxBuffer: GIT_DIFF_MAX_BUFFER,
   });
