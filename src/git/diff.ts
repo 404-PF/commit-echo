@@ -418,13 +418,13 @@ export function commit(message: string, body?: string, cwd = process.cwd(), inde
 }
 
 export function getHeadHash(cwd = process.cwd()): string | undefined {
-  const result = spawnSync(getGitExecutable(), ['rev-parse', '-q', '--verify', 'HEAD'], {
-    cwd,
-    encoding: 'utf-8',
-    env: getGitEnv(),
-  });
-  if (result.error) throw result.error;
-  return result.status === 0 ? result.stdout.trim() : undefined;
+  try {
+    return runGitSync(['rev-parse', '-q', '--verify', 'HEAD'], { cwd, env: getGitEnv(), stdio: 'pipe' }).trim();
+  } catch (err) {
+    // Non-zero exit carries a numeric status; spawn failures (e.g. ENOENT) do not.
+    if (typeof (err as { status?: unknown }).status === 'number') return undefined;
+    throw err;
+  }
 }
 
 /**
