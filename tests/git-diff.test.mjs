@@ -249,6 +249,26 @@ test("getUnstagedDiff includes untracked files", () => {
   }
 });
 
+test("getUnstagedDiff includes root-level untracked files when run from a subdirectory", () => {
+  const repoDir = initRepo();
+
+  try {
+    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
+    mkdirSync(join(repoDir, "sub"));
+    writeFileSync(join(repoDir, "top-only.txt"), "top content\n", "utf-8");
+
+    withCwd(join(repoDir, "sub"), () => {
+      const result = getUnstagedDiff();
+
+      assert.equal(result.hasChanges, true);
+      assert.ok(result.diff.includes("top-only.txt"));
+      assert.ok(result.diff.includes("+top content"));
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test("getUnstagedDiff combines tracked and untracked changes without duplication", () => {
   const repoDir = initRepo();
 

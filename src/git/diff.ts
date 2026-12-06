@@ -292,8 +292,9 @@ function getGitPath(path: string, cwd: string): string {
 }
 
 function getUntrackedDiff(cwd = process.cwd()): string {
+  const repoRoot = runGitSync(['rev-parse', '--show-toplevel'], { cwd, env: getGitEnv(), stdio: 'pipe' }).trim();
   const untrackedEntries = runGitSync(['ls-files', '--others', '--exclude-standard', '-z'], {
-    cwd,
+    cwd: repoRoot,
     env: getGitEnv(),
     maxBuffer: GIT_DIFF_MAX_BUFFER,
   })
@@ -307,7 +308,7 @@ function getUntrackedDiff(cwd = process.cwd()): string {
 
     try {
       runGitSync(['rev-parse', '--verify', 'HEAD'], {
-        cwd: resolve(cwd, entry),
+        cwd: resolve(repoRoot, entry),
         env: getGitEnv(),
         stdio: 'pipe',
       });
@@ -324,10 +325,10 @@ function getUntrackedDiff(cwd = process.cwd()): string {
 
   try {
     const env = getGitEnv({ GIT_INDEX_FILE: tempIndex });
-    stageIntentToAddInTempIndex(cwd, pathspecs, env);
+    stageIntentToAddInTempIndex(repoRoot, pathspecs, env);
 
     return runGitSync(['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--', ...pathspecs], {
-      cwd,
+      cwd: repoRoot,
       env,
       maxBuffer: GIT_DIFF_MAX_BUFFER,
     });
