@@ -292,7 +292,11 @@ function getGitPath(path: string, cwd: string): string {
 }
 
 function getUntrackedDiff(cwd = process.cwd()): string {
-  const repoRoot = runGitSync(['rev-parse', '--show-toplevel'], { cwd, env: getGitEnv(), stdio: 'pipe' }).trim();
+  const repoRoot = runGitSync(['rev-parse', '--show-toplevel'], {
+    cwd,
+    env: getGitEnv(),
+    stdio: 'pipe',
+  }).replace(/\r?\n$/, '');
   const untrackedEntries = runGitSync(['ls-files', '--others', '--exclude-standard', '-z'], {
     cwd: repoRoot,
     env: getGitEnv(),
