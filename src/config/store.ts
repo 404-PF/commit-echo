@@ -112,8 +112,9 @@ async function readConfigFile(): Promise<Partial<Config>> {
   const configPath = getConfigPath();
   const raw = await readFile(configPath, 'utf-8');
 
+  let parsed: unknown;
   try {
-    return JSON.parse(raw) as Partial<Config>;
+    parsed = JSON.parse(raw);
   } catch (error) {
     if (error instanceof SyntaxError) {
       throw new Error(
@@ -123,6 +124,13 @@ async function readConfigFile(): Promise<Partial<Config>> {
     }
     throw error;
   }
+
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(
+      `Invalid JSON in config file: ${configPath}. Expected a JSON object. Fix the JSON syntax or run \`commit-echo init\` to recreate it.`,
+    );
+  }
+  return parsed as Partial<Config>;
 }
 
 function normalizeRawConfig(parsed: Partial<Config>, configPath: string): Partial<Config> {
