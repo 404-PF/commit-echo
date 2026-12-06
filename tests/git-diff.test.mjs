@@ -17,6 +17,7 @@ import {
   commit,
   createIndexSnapshot,
   getBranchName,
+  getHeadHash,
   getLastCommitMessage,
   getRepoRoot,
   getStagedDiff,
@@ -604,6 +605,32 @@ test("getLastCommitMessage returns empty string when there are no commits or in 
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
     rmSync(nonGitDir, { recursive: true, force: true });
+  }
+});
+
+test("getHeadHash returns undefined for an unborn HEAD or a non-git directory", () => {
+  const repoDir = initRepo();
+  const nonGitDir = createTempDir();
+
+  try {
+    assert.equal(getHeadHash(repoDir), undefined);
+    assert.equal(getHeadHash(nonGitDir), undefined);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+    rmSync(nonGitDir, { recursive: true, force: true });
+  }
+});
+
+test("getHeadHash returns the HEAD hash after the first commit", () => {
+  const repoDir = initRepo();
+
+  try {
+    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
+    const expected = git(["rev-parse", "HEAD"], repoDir).trim();
+
+    assert.equal(getHeadHash(repoDir), expected);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
