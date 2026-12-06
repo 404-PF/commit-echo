@@ -1,4 +1,4 @@
-import { mkdir, open } from 'node:fs/promises';
+import { chmod, mkdir, open } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
 import type { CommitEntry, StyleProfile } from '../types.js';
@@ -160,14 +160,15 @@ export async function readHistoryChunk(
 export async function appendEntry(entry: CommitEntry): Promise<void> {
   const historyPath = getHistoryPath();
   const configDir = getConfigDir();
-  if (!existsSync(configDir)) {
-    await mkdir(configDir, { recursive: true });
-  }
+  await mkdir(configDir, { recursive: true, mode: 0o700 });
+  await chmod(configDir, 0o700).catch(() => {});
 
   const releaseHistoryLock = await acquireHistoryLock(historyPath);
   try {
-    const history = await open(historyPath, 'a+');
+    const history = await open(historyPath, 'a+', 0o600);
     try {
+      await history.chmod(0o600).catch(() => {});
+
       const { size } = await history.stat();
       let prefix = '';
       if (size > 0) {

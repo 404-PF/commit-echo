@@ -4,7 +4,18 @@ import { tmpdir, platform } from 'node:os';
 import { dirname } from 'node:path';
 import test from 'node:test';
 
-import { getConfigPath, getConfigDir, loadConfig, saveConfig, invalidateConfigCache, CONFIG_ENV_VARS } from '../dist/config/store.js';
+import { getConfigPath, getConfigDir, getHistoryPath, loadConfig, saveConfig, invalidateConfigCache, CONFIG_ENV_VARS } from '../dist/config/store.js';
+
+async function waitForFileMode(path, expectedMode, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  let mode;
+  while (Date.now() < deadline) {
+    mode = (await stat(path)).mode & 0o777;
+    if (mode === expectedMode) return mode;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return mode;
+}
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -565,6 +576,20 @@ if (!isWindows) {
 
       assert.equal(dirMode, 0o700, `Expected dir 0o700 but got 0o${dirMode.toString(8)}`);
       assert.equal(fileMode, 0o600, `Expected file 0o600 but got 0o${fileMode.toString(8)}`);
+    });
+  });
+
+  test('loadConfig migrates permissions on pre-existing lax history file', async () => {
+    await withTempConfig(async () => {
+      await mkdir(getConfigDir(), { recursive: true, mode: 0o700 });
+      await writeFile(getConfigPath(), '{}', 'utf-8');
+      await writeFile(getHistoryPath(), '', 'utf-8');
+      await chmod(getHistoryPath(), 0o644);
+
+      await loadConfig();
+
+      const historyMode = await waitForFileMode(getHistoryPath(), 0o600);
+      assert.equal(historyMode, 0o600, `Expected 0o600 but got 0o${historyMode.toString(8)}`);
     });
   });
 
