@@ -296,7 +296,7 @@ function resolveRepoTopLevel(cwd: string): string {
     cwd,
     env: getGitEnv(),
     stdio: 'pipe',
-  }).replace(/\r?\n$/, '');
+  }).replace(/\n$/, '');
 }
 
 function getUntrackedDiff(cwd = process.cwd()): string {
