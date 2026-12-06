@@ -161,12 +161,12 @@ export async function appendEntry(entry: CommitEntry): Promise<void> {
   const historyPath = getHistoryPath();
   const configDir = getConfigDir();
   if (!existsSync(configDir)) {
-    await mkdir(configDir, { recursive: true });
+    await mkdir(configDir, { recursive: true, mode: 0o700 });
   }
 
   const releaseHistoryLock = await acquireHistoryLock(historyPath);
   try {
-    const history = await open(historyPath, 'a+');
+    const history = await open(historyPath, 'a+', 0o600);
     try {
       const { size } = await history.stat();
       let prefix = '';

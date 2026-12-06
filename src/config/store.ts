@@ -175,6 +175,12 @@ export async function secureConfigPermissions(): Promise<void> {
   } catch {
     // best-effort; ignore unsupported platforms or ownership errors
   }
+
+  try {
+    await chmod(getHistoryPath(), 0o600);
+  } catch {
+    // best-effort; history may not exist yet
+  }
 }
 
 /** Applies the default values for missing config fields. Does not trim or read env vars. */
