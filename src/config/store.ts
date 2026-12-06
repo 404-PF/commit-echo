@@ -127,7 +127,7 @@ async function readConfigFile(): Promise<Partial<Config>> {
 
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error(
-      `Invalid JSON in config file: ${configPath}. Expected a JSON object. Fix the JSON syntax or run \`commit-echo init\` to recreate it.`,
+      `Invalid JSON in config file: ${configPath}. Expected a JSON object. Run \`commit-echo init\` to recreate it.`,
     );
   }
   return parsed as Partial<Config>;

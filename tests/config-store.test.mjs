@@ -90,7 +90,9 @@ test('loadConfig rejects non-object JSON config values with a friendly error', a
       await assert.rejects(loadConfig(), (error) => {
         assert.equal(error instanceof Error, true);
         assert.match(error.message, /Invalid JSON in config file:/);
-        assert.match(error.message, /run `commit-echo init`/);
+        assert.match(error.message, /Expected a JSON object/);
+        assert.match(error.message, new RegExp(escapeRegExp(configPath)));
+        assert.match(error.message, /Run `commit-echo init` to recreate it/);
         return true;
       });
       invalidateConfigCache(configPath);
