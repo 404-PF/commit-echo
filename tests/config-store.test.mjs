@@ -6,6 +6,17 @@ import test from 'node:test';
 
 import { getConfigPath, getConfigDir, getHistoryPath, loadConfig, saveConfig, invalidateConfigCache, CONFIG_ENV_VARS } from '../dist/config/store.js';
 
+async function waitForFileMode(path, expectedMode, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  let mode;
+  while (Date.now() < deadline) {
+    mode = (await stat(path)).mode & 0o777;
+    if (mode === expectedMode) return mode;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return mode;
+}
+
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -558,9 +569,8 @@ if (!isWindows) {
       await chmod(getHistoryPath(), 0o644);
 
       await loadConfig();
-      await new Promise((resolve) => setTimeout(resolve, 50));
 
-      const historyMode = (await stat(getHistoryPath())).mode & 0o777;
+      const historyMode = await waitForFileMode(getHistoryPath(), 0o600);
       assert.equal(historyMode, 0o600, `Expected 0o600 but got 0o${historyMode.toString(8)}`);
     });
   });

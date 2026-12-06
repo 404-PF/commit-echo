@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdir, mkdtemp, readFile, rm, unlink, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -110,6 +110,85 @@ test('appendEntry serializes concurrent writes when taking over a stale lock', a
     assert.deepEqual(
       lines.map((line) => JSON.parse(line)).sort((a, b) => a.message.localeCompare(b.message)),
       entries.sort((a, b) => a.message.localeCompare(b.message)),
+    );
+  } finally {
+    restoreEnv('HOME', originalHome);
+    restoreEnv('APPDATA', originalAppData);
+    restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('appendEntry creates config dir and history file with owner-only permissions', { skip: platform() === 'win32' }, async () => {
+  const originalHome = process.env.HOME;
+  const originalAppData = process.env.APPDATA;
+  const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-perm-new-'));
+
+  try {
+    process.env.HOME = home;
+    process.env.APPDATA = join(home, 'AppData', 'Roaming');
+    process.env.XDG_CONFIG_HOME = join(home, '.config');
+
+    const configDir = configDirFor(home);
+    const historyPath = join(configDir, 'history.jsonl');
+    await appendEntry({
+      timestamp: '2026-07-01T00:00:00.000Z',
+      message: 'fix: create private history',
+      diff: '',
+      model: 'test-model',
+      provider: 'test-provider',
+    });
+
+    assert.equal((await stat(configDir)).mode & 0o777, 0o700);
+    assert.equal((await stat(historyPath)).mode & 0o777, 0o600);
+  } finally {
+    restoreEnv('HOME', originalHome);
+    restoreEnv('APPDATA', originalAppData);
+    restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('appendEntry tightens lax permissions and preserves existing history', { skip: platform() === 'win32' }, async () => {
+  const originalHome = process.env.HOME;
+  const originalAppData = process.env.APPDATA;
+  const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-perm-lax-'));
+
+  try {
+    process.env.HOME = home;
+    process.env.APPDATA = join(home, 'AppData', 'Roaming');
+    process.env.XDG_CONFIG_HOME = join(home, '.config');
+
+    const configDir = configDirFor(home);
+    const historyPath = join(configDir, 'history.jsonl');
+    const existing = JSON.stringify({
+      timestamp: '2026-06-01T00:00:00.000Z',
+      message: 'fix: existing entry',
+      diff: '',
+      model: 'test-model',
+      provider: 'test-provider',
+    });
+    await mkdir(configDir, { recursive: true, mode: 0o777 });
+    await chmod(configDir, 0o777);
+    await writeFile(historyPath, existing + '\n', { mode: 0o644 });
+    await chmod(historyPath, 0o644);
+
+    await appendEntry({
+      timestamp: '2026-07-01T00:00:00.000Z',
+      message: 'fix: new entry',
+      diff: '',
+      model: 'test-model',
+      provider: 'test-provider',
+    });
+
+    assert.equal((await stat(configDir)).mode & 0o777, 0o700);
+    assert.equal((await stat(historyPath)).mode & 0o777, 0o600);
+    const lines = (await readFile(historyPath, 'utf-8')).trim().split('\n');
+    assert.deepEqual(
+      lines.map((line) => JSON.parse(line).message),
+      ['fix: existing entry', 'fix: new entry'],
     );
   } finally {
     restoreEnv('HOME', originalHome);
