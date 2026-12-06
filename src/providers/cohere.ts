@@ -1,10 +1,8 @@
 import type { ChatParams, ChatResult, Provider } from '../types.js';
 import {
   assertOutputNotTruncated,
-  DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   fetchModelsJson,
-  fetchWithTimeout,
-  readErrorBodyWithTimeout,
+  postJsonWithTimeout,
   readResponseJsonWithTimeout,
   splitSystemMessages,
   trimTrailingSlashes,
@@ -38,28 +36,21 @@ export class CohereProvider implements Provider {
       body['preamble'] = system;
     }
 
-    const response = await fetchWithTimeout(
+    const response = await postJsonWithTimeout(
       url,
       {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify(body),
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
       },
+      body,
       {
         label: 'Cohere API request',
+        responseLabel: 'Cohere API response',
+        errorPrefix: 'Cohere API error',
         controller,
         signal: params.signal,
-        keepTimeoutThroughBody: false,
       },
     );
-
-    if (!response.ok) {
-      const errorBody = await readErrorBodyWithTimeout(response, controller, 'Cohere API response');
-      throw new Error(`Cohere API error (${response.status}): ${errorBody || response.statusText}`);
-    }
 
     const data = await readResponseJsonWithTimeout<{
       text?: string;
