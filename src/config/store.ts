@@ -192,6 +192,37 @@ export function withConfigDefaults(raw: Partial<Config>): Config {
   };
 }
 
+function validateBaseUrl(baseUrl: string, source: string): void {
+  const baseUrlError = getBaseUrlError(baseUrl);
+  if (baseUrlError) {
+    throw new Error(`${source} is invalid. ${baseUrlError}`);
+  }
+}
+
+/** Resolves the final config by layering `COMMIT_ECHO_*` env vars over parsed file values. */
+function applyEnvOverrides(parsed: Config): Config {
+  const historySize = readPositiveIntegerEnvVar('COMMIT_ECHO_HISTORY_SIZE') ?? parsed.historySize;
+  const maxDiffSize = readPositiveIntegerEnvVar('COMMIT_ECHO_MAX_DIFF_SIZE') ?? parsed.maxDiffSize;
+
+  const envBaseUrl = envValue('COMMIT_ECHO_BASE_URL');
+  const baseUrl = (envBaseUrl ?? parsed.baseUrl)?.trim();
+  if (baseUrl) {
+    validateBaseUrl(baseUrl, envBaseUrl !== undefined ? 'COMMIT_ECHO_BASE_URL' : 'baseUrl in config file');
+  }
+
+  return {
+    provider: (envValue('COMMIT_ECHO_PROVIDER') ?? parsed.provider ?? '').trim(),
+    model: (envValue('COMMIT_ECHO_MODEL') ?? parsed.model ?? '').trim(),
+    baseUrl,
+    apiKey: (envValue('COMMIT_ECHO_API_KEY') ?? parsed.apiKey)?.trim(),
+    historySize,
+    maxDiffSize,
+    systemPromptTemplate: parsed.systemPromptTemplate,
+    userPromptTemplate: parsed.userPromptTemplate,
+    templatePath: (envValue('COMMIT_ECHO_TEMPLATE_PATH') ?? parsed.templatePath)?.trim() || undefined,
+  };
+}
+
 export function loadConfig(): Promise<Config> {
   const configPath = getConfigPath();
 
@@ -210,36 +241,7 @@ export function loadConfig(): Promise<Config> {
   // never re-insert the resolved value after awaiting.
   const loadPromise = (async (): Promise<Config> => {
     const parsed = withConfigDefaults(normalizeRawConfig(await readConfigFile(), configPath));
-
-    // Resolve numeric config values with env var overrides.
-    // Env vars take precedence over config file values.
-    const envHistorySize = readPositiveIntegerEnvVar('COMMIT_ECHO_HISTORY_SIZE');
-    const envMaxDiffSize = readPositiveIntegerEnvVar('COMMIT_ECHO_MAX_DIFF_SIZE');
-
-    const historySize = envHistorySize ?? parsed.historySize;
-    const maxDiffSize = envMaxDiffSize ?? parsed.maxDiffSize;
-
-    const envBaseUrl = envValue('COMMIT_ECHO_BASE_URL');
-    const baseUrl = (envBaseUrl ?? parsed.baseUrl)?.trim();
-    if (baseUrl) {
-      const baseUrlError = getBaseUrlError(baseUrl);
-      if (baseUrlError) {
-        const source = envBaseUrl !== undefined ? 'COMMIT_ECHO_BASE_URL' : 'baseUrl in config file';
-        throw new Error(`${source} is invalid. ${baseUrlError}`);
-      }
-    }
-
-    return {
-      provider: (envValue('COMMIT_ECHO_PROVIDER') ?? parsed.provider ?? '').trim(),
-      model: (envValue('COMMIT_ECHO_MODEL') ?? parsed.model ?? '').trim(),
-      baseUrl,
-      apiKey: (envValue('COMMIT_ECHO_API_KEY') ?? parsed.apiKey)?.trim(),
-      historySize,
-      maxDiffSize,
-      systemPromptTemplate: parsed.systemPromptTemplate,
-      userPromptTemplate: parsed.userPromptTemplate,
-      templatePath: (envValue('COMMIT_ECHO_TEMPLATE_PATH') ?? parsed.templatePath)?.trim() || undefined,
-    };
+    return applyEnvOverrides(parsed);
   })();
 
   configCache.set(configPath, loadPromise);
