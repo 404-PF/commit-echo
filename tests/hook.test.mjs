@@ -834,6 +834,7 @@ test('runPrepareCommitMsgHook clears stale pending state for skipped sources', a
     await runPostCommitHook({
       checkGitRepo: () => {},
       readLatestCommitMessage: () => 'fix: manual message',
+      readCommitDiff: () => '',
       readPendingEntryFile: async () => pendingEntry,
       appendHistoryEntry: async (entry) => {
         historyEntry = entry;
@@ -972,6 +973,7 @@ test('runPostCommitHook appends the committed message to history and clears the 
   await runPostCommitHook({
     checkGitRepo: () => {},
     readLatestCommitMessage: () => 'feat: persist hook-driven commits',
+    readCommitDiff: () => 'diff --git a/file b/file\n+hello',
     readPendingEntryFile: async () =>
       JSON.stringify({
         timestamp: '2026-06-01T00:00:00.000Z',
@@ -996,6 +998,33 @@ test('runPostCommitHook appends the committed message to history and clears the 
   assert.equal(removed, true);
 });
 
+test('runPostCommitHook records the committed diff when it differs from the analyzed diff', async () => {
+  const entries = [];
+  const warnings = [];
+
+  await runPostCommitHook({
+    checkGitRepo: () => {},
+    readLatestCommitMessage: () => 'feat: formatted by pre-commit',
+    readCommitDiff: () => 'diff --git a/file b/file\n+formatted',
+    readPendingEntryFile: async () =>
+      JSON.stringify({
+        timestamp: '2026-06-01T00:00:00.000Z',
+        diff: 'diff --git a/file b/file\n+unformatted',
+        model: 'mock-model',
+        provider: 'mock',
+      }),
+    appendHistoryEntry: async (entry) => {
+      entries.push(entry);
+    },
+    removePendingEntryFile: async () => {},
+    warn: (message) => warnings.push(message),
+  });
+
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].diff, 'diff --git a/file b/file\n+formatted');
+  assert.equal(warnings.length, 1);
+});
+
 test('runPostCommitHook clears malformed pending entries', async () => {
   let removed = false;
   let appended = false;
@@ -1003,6 +1032,7 @@ test('runPostCommitHook clears malformed pending entries', async () => {
   await runPostCommitHook({
     checkGitRepo: () => {},
     readLatestCommitMessage: () => 'feat: should not append',
+    readCommitDiff: () => '',
     readPendingEntryFile: async () => '{not-json',
     appendHistoryEntry: async () => {
       appended = true;
@@ -1023,6 +1053,7 @@ test('runPostCommitHook clears pending entry when history append fails', async (
   await runPostCommitHook({
     checkGitRepo: () => {},
     readLatestCommitMessage: () => 'feat: should still clear pending on error',
+    readCommitDiff: () => 'diff --git a/file b/file\n+hello',
     readPendingEntryFile: async () =>
       JSON.stringify({
         timestamp: '2026-06-01T00:00:00.000Z',
