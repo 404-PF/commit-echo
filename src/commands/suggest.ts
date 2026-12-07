@@ -4,6 +4,7 @@ import pc from 'picocolors';
 
 import type { Config, Provider, StyleProfile, Suggestion, TruncationInfo } from '../types.js';
 
+import { displaySuggestions, truncateLabel } from '../utils/format.js';
 import { parsePositiveInteger } from '../config/store.js';
 
 import {
@@ -107,13 +108,6 @@ function printSelectedSuggestion(suggestion: Suggestion): void {
   console.log(`\n  ${pc.green('Selected:')} ${pc.bold(suggestion.message)}`);
   if (suggestion.body) {
     console.log(`  ${pc.dim(suggestion.body)}`);
-  }
-}
-
-async function displaySuggestions(suggestions: Suggestion[]): Promise<void> {
-  for (const s of suggestions) {
-    const full = s.body ? `${s.message}\n  ${pc.dim(s.body)}` : s.message;
-    console.log(`  ${pc.cyan(`${s.index}.`)} ${full}`);
   }
 }
 
@@ -520,7 +514,7 @@ export async function suggestCommand(
     }
 
     if (!options.stream) {
-      await displaySuggestions(suggestions);
+      displaySuggestions(suggestions, '  ');
     }
 
     if (options.autoCommit && suggestions.length > 0) {
@@ -564,7 +558,7 @@ async function selectAndFinish(
 
     const suggestionOptions = suggestions.map((s) => ({
       value: s.index,
-      label: s.message.length > 60 ? s.message.slice(0, 57) + '...' : s.message,
+      label: truncateLabel(s.message),
     }));
 
     const selectedIndex = await prompts.select({

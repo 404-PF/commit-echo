@@ -8,6 +8,7 @@ import { buildProfile, appendEntry } from '../history/store.js';
 import { getStagedDiff, hasUnstagedChanges } from '../git/diff.js';
 import type { CommitResult } from '../git/diff.js';
 import { showVerboseInfo, commitVerifiedStagedDiff } from './suggest.js';
+import { displaySuggestions, truncateLabel } from '../utils/format.js';
 
 export { commitVerifiedStagedDiff };
 import type { Config, Suggestion, TruncationInfo } from '../types.js';
@@ -64,16 +65,6 @@ export function findGitRepositories(rootDir: string, recursive: boolean): string
  */
 export function resolveCustomBody(customBody: string): string | undefined {
   return customBody.trim() ? customBody : undefined;
-}
-
-/**
- * Display a set of suggestions to the user.
- */
-function displaySuggestions(suggestions: Suggestion[]): void {
-  for (const s of suggestions) {
-    const full = s.body ? `${s.message}\n      ${pc.dim(s.body)}` : s.message;
-    console.log(`    ${pc.cyan(`${s.index}.`)} ${full}`);
-  }
 }
 
 function describeGitError(err: unknown): string {
@@ -230,7 +221,7 @@ export async function batchCommand(
 
     // Display suggestions
     console.log('');
-    displaySuggestions(suggestions);
+    displaySuggestions(suggestions, '    ', '      ');
 
     if (options.yes) {
       // Unattended mode: auto-select first suggestion and commit
@@ -274,7 +265,7 @@ export async function batchCommand(
       // Let user select which suggestion to use
       const suggestionOptions = suggestions.map((s) => ({
         value: s.index,
-        label: s.message.length > 60 ? s.message.slice(0, 57) + '...' : s.message,
+        label: truncateLabel(s.message),
       }));
 
       const selectedIndex = await select({
@@ -337,7 +328,7 @@ export async function batchCommand(
 
   for (const r of results) {
     const icon = r.status === 'success' ? pc.green('✓') : r.status === 'failed' ? pc.red('✖') : pc.yellow('–');
-    const msg = r.message ? ` — ${r.message.length > 60 ? r.message.slice(0, 57) + '...' : r.message}` : '';
+    const msg = r.message ? ` — ${truncateLabel(r.message)}` : '';
     console.log(`  ${icon} ${r.repoName}${pc.dim(msg)}`);
   }
 
