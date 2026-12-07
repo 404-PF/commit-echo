@@ -3,7 +3,15 @@ import { chmod, copyFile, lstat, mkdir, readFile, readlink, rename, rm, symlink,
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import type { CommitEntry, Config, Suggestion, StyleProfile } from '../types.js';
-import { checkGitRepo, checkGitRepoWithSignal, getStagedDiffWithSignal, runGitSync } from './diff.js';
+import {
+  checkGitRepo,
+  checkGitRepoWithSignal,
+  getCommitDiff,
+  getHeadHash,
+  getStagedDiffWithSignal,
+  isSameDiff,
+  runGitSync,
+} from './diff.js';
 import type { DiffResult } from './diff.js';
 import { loadConfig } from '../config/store.js';
 import { appendEntry, buildProfile } from '../history/store.js';
@@ -25,7 +33,9 @@ export interface PrepareCommitMsgHookArgs {
 
 export interface PostCommitHookDeps {
   checkGitRepo: () => void;
-  readLatestCommitMessage: () => string;
+  readHeadHash: () => string | undefined;
+  readCommitMessage: (hash: string) => string;
+  readCommitDiff: (hash: string) => string;
   readPendingEntryFile: () => Promise<string>;
   appendHistoryEntry: (entry: CommitEntry) => Promise<void>;
   removePendingEntryFile: () => Promise<void>;
@@ -823,7 +833,9 @@ export async function runPrepareCommitMsgHook(
 export async function runPostCommitHook(
   deps: PostCommitHookDeps = {
     checkGitRepo,
-    readLatestCommitMessage: () => runGitSync(['log', '-1', '--pretty=%B']).trim(),
+    readHeadHash: () => getHeadHash(),
+    readCommitMessage: (hash) => runGitSync(['log', '-1', '--pretty=%B', hash]).trim(),
+    readCommitDiff: (hash) => getCommitDiff(hash),
     readPendingEntryFile: async () => readFile(resolvePendingEntryPath(), 'utf-8'),
     appendHistoryEntry: appendEntry,
     removePendingEntryFile: async () => rm(resolvePendingEntryPath(), { force: true }),
@@ -846,15 +858,31 @@ export async function runPostCommitHook(
       return;
     }
 
-    const message = deps.readLatestCommitMessage().trim();
+    const head = deps.readHeadHash();
+    if (!head) {
+      return;
+    }
+
+    const message = deps.readCommitMessage(head).trim();
     if (!message) {
       return;
+    }
+
+    let diff = pending.diff;
+    try {
+      const committedDiff = deps.readCommitDiff(head);
+      if (!isSameDiff(pending.diff, committedDiff)) {
+        deps.warn('commit-echo hook: committed changes differ from the analyzed diff; recording the committed diff.');
+        diff = committedDiff;
+      }
+    } catch {
+      deps.warn('commit-echo hook: could not read committed diff; recording the analyzed diff.');
     }
 
     const entry: CommitEntry = {
       timestamp: pending.timestamp,
       message,
-      diff: pending.diff,
+      diff,
       model: pending.model,
       provider: pending.provider,
     };

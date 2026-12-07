@@ -59,6 +59,37 @@ function getGitEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return { ...env, ...overrides };
 }
 
+function normalizeDiff(diff: string): string {
+  const headers = [...diff.matchAll(/^diff --git /gm)];
+  if (headers.length === 0) {
+    return JSON.stringify({ prefix: diff, sections: [] });
+  }
+
+  const prefix = diff.slice(0, headers[0]!.index);
+  const sections = headers.map((header, index) => {
+    const start = header.index!;
+    const end = headers[index + 1]?.index ?? diff.length;
+    return diff.slice(start, end);
+  });
+
+  return JSON.stringify({ prefix, sections: sections.toSorted(compareDiffSections) });
+}
+
+function compareDiffSections(left: string, right: string): number {
+  if (left < right) {
+    return -1;
+  }
+  if (left > right) {
+    return 1;
+  }
+  return 0;
+}
+
+/** Compares two diffs, ignoring the order of file sections. */
+export function isSameDiff(left: string, right: string): boolean {
+  return normalizeDiff(left) === normalizeDiff(right);
+}
+
 function isExecutableFile(path: string): boolean {
   try {
     accessSync(path, constants.X_OK);

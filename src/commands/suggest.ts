@@ -20,6 +20,7 @@ import {
   getHeadHash,
   rollbackHead,
   snapshotMergeState,
+  isSameDiff,
   type CommitResult,
   type DiffResult,
 } from '../git/diff.js';
@@ -111,38 +112,8 @@ function printSelectedSuggestion(suggestion: Suggestion): void {
   }
 }
 
-function normalizeDiff(diff: string): string {
-  const headers = [...diff.matchAll(/^diff --git /gm)];
-  if (headers.length === 0) {
-    return JSON.stringify({ prefix: diff, sections: [] });
-  }
-
-  const prefix = diff.slice(0, headers[0]!.index);
-  const sections = headers.map((header, index) => {
-    const start = header.index!;
-    const end = headers[index + 1]?.index ?? diff.length;
-    return diff.slice(start, end);
-  });
-
-  return JSON.stringify({ prefix, sections: sections.toSorted(compareDiffSections) });
-}
-
-function compareDiffSections(left: string, right: string): number {
-  if (left < right) {
-    return -1;
-  }
-  if (left > right) {
-    return 1;
-  }
-  return 0;
-}
-
 export function verifyStagedDiff(analyzedDiff: string, currentDiff: DiffResult): string | undefined {
-  if (
-    !currentDiff.staged ||
-    !currentDiff.hasChanges ||
-    normalizeDiff(currentDiff.diff) !== normalizeDiff(analyzedDiff)
-  ) {
+  if (!currentDiff.staged || !currentDiff.hasChanges || !isSameDiff(currentDiff.diff, analyzedDiff)) {
     return undefined;
   }
   return currentDiff.diff;
@@ -178,7 +149,7 @@ export function commitVerifiedStagedDiff(
       }
 
       const committedDiff = getCommitDiff(newHead, repoPath);
-      if (verifyStagedDiff(analyzedDiff, { diff: committedDiff, hasChanges: true, staged: true }) === undefined) {
+      if (!isSameDiff(analyzedDiff, committedDiff)) {
         throw new Error(
           'Pre-commit hooks changed the staged content; the commit was rolled back. Review the hooks and try again.',
         );
