@@ -1,4 +1,10 @@
-import { execFile, execFileSync, spawnSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
+import {
+  execFile,
+  execFileSync,
+  spawnSync,
+  type ExecFileSyncOptionsWithStringEncoding,
+  type SpawnSyncReturns,
+} from 'node:child_process';
 import {
   accessSync,
   copyFileSync,
@@ -357,10 +363,14 @@ function stageIntentToAddInTempIndex(cwd: string, pathspecs: string[], env: Node
       stdio: 'pipe',
     },
   );
-  if (addResult.error) throw addResult.error;
-  if (addResult.status !== 0) {
-    const detail = [addResult.stderr, addResult.stdout].filter(Boolean).join('\n').trim();
-    throw new Error(detail || `git add --intent-to-add exited with code ${addResult.status}`);
+  assertSpawnSucceeded(addResult, 'git add --intent-to-add');
+}
+
+function assertSpawnSucceeded(result: SpawnSyncReturns<string>, label: string): void {
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    const detail = [result.stderr, result.stdout].filter(Boolean).join('\n').trim();
+    throw new Error(detail || `${label} exited with code ${result.status}`);
   }
 }
 
@@ -409,11 +419,7 @@ export function commit(message: string, body?: string, cwd = process.cwd(), inde
     input: fullMessage,
     shell: false,
   });
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    const detail = [result.stderr, result.stdout].filter(Boolean).join('\n').trim();
-    throw new Error(detail || `git commit exited with code ${result.status}`);
-  }
+  assertSpawnSucceeded(result, 'git commit');
   return parseCommitOutput(result.stdout);
 }
 
