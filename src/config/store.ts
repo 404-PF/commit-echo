@@ -8,6 +8,15 @@ import { hasErrorCode } from '../utils/errors.js';
 export const DEFAULT_HISTORY_SIZE = 50;
 export const DEFAULT_MAX_DIFF_SIZE = 4000;
 
+type StringConfigField =
+  | 'provider'
+  | 'model'
+  | 'baseUrl'
+  | 'apiKey'
+  | 'systemPromptTemplate'
+  | 'userPromptTemplate'
+  | 'templatePath';
+
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
@@ -83,6 +92,14 @@ function readPositiveIntegerConfigValue(
   return parsed;
 }
 
+function readStringConfigValue(value: unknown, name: StringConfigField, configPath: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') {
+    throw new Error(`Invalid ${name} in config file: ${configPath}. Expected a string.`);
+  }
+  return value;
+}
+
 export function getConfigDir(): string {
   const home = homedir();
   const os = platform();
@@ -136,6 +153,13 @@ async function readConfigFile(): Promise<Partial<Config>> {
 function normalizeRawConfig(parsed: Partial<Config>, configPath: string): Partial<Config> {
   return {
     ...parsed,
+    provider: readStringConfigValue(parsed.provider, 'provider', configPath),
+    model: readStringConfigValue(parsed.model, 'model', configPath),
+    baseUrl: readStringConfigValue(parsed.baseUrl, 'baseUrl', configPath),
+    apiKey: readStringConfigValue(parsed.apiKey, 'apiKey', configPath),
+    systemPromptTemplate: readStringConfigValue(parsed.systemPromptTemplate, 'systemPromptTemplate', configPath),
+    userPromptTemplate: readStringConfigValue(parsed.userPromptTemplate, 'userPromptTemplate', configPath),
+    templatePath: readStringConfigValue(parsed.templatePath, 'templatePath', configPath),
     historySize: readPositiveIntegerConfigValue(parsed.historySize, 'historySize', configPath),
     maxDiffSize: readPositiveIntegerConfigValue(parsed.maxDiffSize, 'maxDiffSize', configPath),
   };

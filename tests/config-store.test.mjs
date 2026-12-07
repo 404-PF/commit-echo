@@ -174,6 +174,32 @@ test('loadConfig rejects invalid size values', async () => {
   }
 });
 
+test('loadConfig rejects non-string string config values', async () => {
+  const stringFields = [
+    'provider',
+    'model',
+    'baseUrl',
+    'apiKey',
+    'systemPromptTemplate',
+    'userPromptTemplate',
+    'templatePath',
+  ];
+
+  for (const field of stringFields) {
+    await withTempConfig(async (configPath) => {
+      await writeConfig(configPath, { provider: 'openai', model: 'gpt-4.1', [field]: 123 });
+
+      await assert.rejects(loadConfig(), (error) => {
+        assert.equal(error instanceof Error, true);
+        assert.match(error.message, new RegExp(`Invalid ${field} in config file:`));
+        assert.match(error.message, new RegExp(escapeRegExp(configPath)));
+        assert.match(error.message, /Expected a string\./);
+        return true;
+      });
+    });
+  }
+});
+
 // --- Environment variable override tests ---
 
 test('env vars override config file values for string options', async () => {
