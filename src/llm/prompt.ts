@@ -372,6 +372,16 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
   return assembleTruncatedDiff(kept, truncationMarker(droppedFiles), maxSize, diff.length, filesAffected);
 }
 
+function toParsedSuggestion(current: { message: string; bodyLines: string[] }): {
+  message: string;
+  body?: string;
+} {
+  return {
+    message: current.message,
+    body: current.bodyLines.length > 0 ? current.bodyLines.join('\n').trim() : undefined,
+  };
+}
+
 export function parseSuggestions(content: string, count: number = 3): { message: string; body?: string }[] {
   const suggestions: { message: string; body?: string }[] = [];
   const lines = content.split('\n');
@@ -391,10 +401,7 @@ export function parseSuggestions(content: string, count: number = 3): { message:
 
     if (listItemText) {
       if (current) {
-        suggestions.push({
-          message: current.message,
-          body: current.bodyLines.length > 0 ? current.bodyLines.join('\n').trim() : undefined,
-        });
+        suggestions.push(toParsedSuggestion(current));
       }
       current = { message: listItemText.trim(), bodyLines: [] };
       listStyle = numberedMatch ? 'numbered' : 'bullet';
@@ -411,10 +418,7 @@ export function parseSuggestions(content: string, count: number = 3): { message:
   }
 
   if (current) {
-    suggestions.push({
-      message: current.message,
-      body: current.bodyLines.length > 0 ? current.bodyLines.join('\n').trim() : undefined,
-    });
+    suggestions.push(toParsedSuggestion(current));
   }
 
   return suggestions.slice(0, count);
