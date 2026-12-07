@@ -3,12 +3,18 @@ import { chmod, copyFile, lstat, mkdir, readFile, readlink, rename, rm, symlink,
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import type { CommitEntry, Config, Suggestion, StyleProfile } from '../types.js';
-import { checkGitRepo, checkGitRepoWithSignal, getCommitDiff, getStagedDiffWithSignal, runGitSync } from './diff.js';
+import {
+  checkGitRepo,
+  checkGitRepoWithSignal,
+  getCommitDiff,
+  getStagedDiffWithSignal,
+  isSameDiff,
+  runGitSync,
+} from './diff.js';
 import type { DiffResult } from './diff.js';
 import { loadConfig } from '../config/store.js';
 import { appendEntry, buildProfile } from '../history/store.js';
 import { generateSuggestions } from '../llm/client.js';
-import { verifyStagedDiff } from '../commands/suggest.js';
 import { getErrorMessage, hasErrorCode } from '../utils/errors.js';
 
 const MANAGED_HOOK_MARKER = '# commit-echo managed hook';
@@ -857,7 +863,7 @@ export async function runPostCommitHook(
     let diff = pending.diff;
     try {
       const committedDiff = deps.readCommitDiff();
-      if (verifyStagedDiff(pending.diff, { diff: committedDiff, hasChanges: true, staged: true }) === undefined) {
+      if (!isSameDiff(pending.diff, committedDiff)) {
         deps.warn('commit-echo hook: committed changes differ from the analyzed diff; recording the committed diff.');
         diff = committedDiff;
       }
