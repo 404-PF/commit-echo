@@ -7,6 +7,7 @@ import {
   checkGitRepo,
   checkGitRepoWithSignal,
   getCommitDiff,
+  getHeadHash,
   getStagedDiffWithSignal,
   isSameDiff,
   runGitSync,
@@ -32,8 +33,9 @@ export interface PrepareCommitMsgHookArgs {
 
 export interface PostCommitHookDeps {
   checkGitRepo: () => void;
-  readLatestCommitMessage: () => string;
-  readCommitDiff: () => string;
+  readHeadHash: () => string | undefined;
+  readCommitMessage: (hash: string) => string;
+  readCommitDiff: (hash: string) => string;
   readPendingEntryFile: () => Promise<string>;
   appendHistoryEntry: (entry: CommitEntry) => Promise<void>;
   removePendingEntryFile: () => Promise<void>;
@@ -831,8 +833,9 @@ export async function runPrepareCommitMsgHook(
 export async function runPostCommitHook(
   deps: PostCommitHookDeps = {
     checkGitRepo,
-    readLatestCommitMessage: () => runGitSync(['log', '-1', '--pretty=%B']).trim(),
-    readCommitDiff: () => getCommitDiff('HEAD'),
+    readHeadHash: () => getHeadHash(),
+    readCommitMessage: (hash) => runGitSync(['log', '-1', '--pretty=%B', hash]).trim(),
+    readCommitDiff: (hash) => getCommitDiff(hash),
     readPendingEntryFile: async () => readFile(resolvePendingEntryPath(), 'utf-8'),
     appendHistoryEntry: appendEntry,
     removePendingEntryFile: async () => rm(resolvePendingEntryPath(), { force: true }),
@@ -855,14 +858,19 @@ export async function runPostCommitHook(
       return;
     }
 
-    const message = deps.readLatestCommitMessage().trim();
+    const head = deps.readHeadHash();
+    if (!head) {
+      return;
+    }
+
+    const message = deps.readCommitMessage(head).trim();
     if (!message) {
       return;
     }
 
     let diff = pending.diff;
     try {
-      const committedDiff = deps.readCommitDiff();
+      const committedDiff = deps.readCommitDiff(head);
       if (!isSameDiff(pending.diff, committedDiff)) {
         deps.warn('commit-echo hook: committed changes differ from the analyzed diff; recording the committed diff.');
         diff = committedDiff;
