@@ -206,12 +206,18 @@ export async function checkGitRepoWithSignal(signal?: AbortSignal): Promise<void
   }
 }
 
-function stagedDiffOptions(cwd: string, indexFile?: string) {
+function gitDiffOptions(cwd: string, extraEnv?: NodeJS.ProcessEnv) {
   return {
     cwd,
-    encoding: 'utf-8' as const,
-    env: getGitEnv(indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
+    env: getGitEnv(extraEnv),
     maxBuffer: GIT_DIFF_MAX_BUFFER,
+  };
+}
+
+function stagedDiffOptions(cwd: string, indexFile?: string) {
+  return {
+    ...gitDiffOptions(cwd, indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
+    encoding: 'utf-8' as const,
   };
 }
 
@@ -309,11 +315,7 @@ export function createIndexSnapshot(cwd = process.cwd()): IndexSnapshot {
  * constructing the full untracked-aware diff.
  */
 export function hasUnstagedChanges(cwd = process.cwd()): boolean {
-  const status = runGitSync(['status', '--porcelain=v1', '--untracked-files=all'], {
-    cwd,
-    env: getGitEnv(),
-    maxBuffer: GIT_DIFF_MAX_BUFFER,
-  });
+  const status = runGitSync(['status', '--porcelain=v1', '--untracked-files=all'], gitDiffOptions(cwd));
   return status.split('\n').some((line) => line.length >= 2 && line[1] !== ' ');
 }
 
@@ -337,11 +339,7 @@ function resolveRepoTopLevel(cwd: string): string {
 }
 
 function getUntrackedDiff(repoRoot: string, cwd: string): string {
-  const untrackedEntries = runGitSync(['ls-files', '--others', '--exclude-standard', '-z'], {
-    cwd: repoRoot,
-    env: getGitEnv(),
-    maxBuffer: GIT_DIFF_MAX_BUFFER,
-  })
+  const untrackedEntries = runGitSync(['ls-files', '--others', '--exclude-standard', '-z'], gitDiffOptions(repoRoot))
     .split('\0')
     .filter(Boolean);
 
@@ -368,14 +366,10 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
   const { tempDir, indexFile: tempIndex } = copyIndexToTempDir(cwd);
 
   try {
-    const env = getGitEnv({ GIT_INDEX_FILE: tempIndex });
-    stageIntentToAddInTempIndex(repoRoot, pathspecs, env);
+    const options = gitDiffOptions(repoRoot, { GIT_INDEX_FILE: tempIndex });
+    stageIntentToAddInTempIndex(repoRoot, pathspecs, options.env);
 
-    return runGitSync(['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--', ...pathspecs], {
-      cwd: repoRoot,
-      env,
-      maxBuffer: GIT_DIFF_MAX_BUFFER,
-    });
+    return runGitSync(['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--', ...pathspecs], options);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
@@ -416,11 +410,7 @@ function joinDiffParts(parts: string[]): string {
 export function getUnstagedDiff(cwd = process.cwd()): DiffResult {
   const repoRoot = resolveRepoTopLevel(cwd);
   const untrackedAwareDiff = getUntrackedDiff(repoRoot, cwd);
-  const trackedDiff = runGitSync(['diff', '--no-color', '--no-ext-diff'], {
-    cwd: repoRoot,
-    env: getGitEnv(),
-    maxBuffer: GIT_DIFF_MAX_BUFFER,
-  });
+  const trackedDiff = runGitSync(['diff', '--no-color', '--no-ext-diff'], gitDiffOptions(repoRoot));
   const parts = [trackedDiff, untrackedAwareDiff].filter((part) => part.trim().length > 0);
   const diff = joinDiffParts(parts);
   return {
@@ -469,7 +459,7 @@ export function getHeadHash(cwd = process.cwd()): string | undefined {
  * against their first parent, matching the base the staged diff was taken from.
  */
 export function getCommitDiff(hash: string, cwd = process.cwd()): string {
-  const options = { cwd, env: getGitEnv(), maxBuffer: GIT_DIFF_MAX_BUFFER };
+  const options = gitDiffOptions(cwd);
   const [, firstParent] = runGitSync(['rev-list', '--parents', '-n', '1', hash], options).trim().split(' ');
   if (firstParent) {
     return runGitSync(['diff', '--no-color', '--no-ext-diff', firstParent, hash], options);
