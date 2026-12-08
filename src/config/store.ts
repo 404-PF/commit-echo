@@ -242,17 +242,22 @@ function applyEnvOverrides(parsed: Config): Config {
   const historySize = readPositiveIntegerEnvVar('COMMIT_ECHO_HISTORY_SIZE') ?? parsed.historySize;
   const maxDiffSize = readPositiveIntegerEnvVar('COMMIT_ECHO_MAX_DIFF_SIZE') ?? parsed.maxDiffSize;
 
+  const envProvider = envValue('COMMIT_ECHO_PROVIDER');
+  // File-stored credentials and endpoints belong to the file's provider; don't leak them to an overridden one.
+  const providerOverridden = envProvider !== undefined && envProvider !== (parsed.provider ?? '').trim();
+  const fileValue = <T>(value: T): T | undefined => (providerOverridden ? undefined : value);
+
   const envBaseUrl = envValue('COMMIT_ECHO_BASE_URL');
-  const baseUrl = (envBaseUrl ?? parsed.baseUrl)?.trim();
+  const baseUrl = (envBaseUrl ?? fileValue(parsed.baseUrl))?.trim();
   if (baseUrl) {
     validateBaseUrl(baseUrl, envBaseUrl !== undefined ? 'COMMIT_ECHO_BASE_URL' : 'baseUrl in config file');
   }
 
   return {
-    provider: (envValue('COMMIT_ECHO_PROVIDER') ?? parsed.provider ?? '').trim(),
-    model: (envValue('COMMIT_ECHO_MODEL') ?? parsed.model ?? '').trim(),
+    provider: (envProvider ?? parsed.provider ?? '').trim(),
+    model: (envValue('COMMIT_ECHO_MODEL') ?? fileValue(parsed.model) ?? '').trim(),
     baseUrl,
-    apiKey: (envValue('COMMIT_ECHO_API_KEY') ?? parsed.apiKey)?.trim(),
+    apiKey: (envValue('COMMIT_ECHO_API_KEY') ?? fileValue(parsed.apiKey))?.trim(),
     historySize,
     maxDiffSize,
     systemPromptTemplate: parsed.systemPromptTemplate,
