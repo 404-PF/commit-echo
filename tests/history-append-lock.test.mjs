@@ -264,10 +264,16 @@ test('recordCommitInHistory returns undefined on success and an error message wh
     const historyPath = join(configDirFor(home), 'history.jsonl');
     await mkdir(configDirFor(home), { recursive: true });
 
-    const successError = await recordCommitInHistory({ message: 'fix: ok', diff: 'diff', config });
+    const successError = await recordCommitInHistory({ message: 'fix: ok', body: 'details', diff: 'diff', config });
     assert.equal(successError, undefined);
     const entries = (await readFile(historyPath, 'utf-8')).trim().split('\n');
     assert.equal(entries.length, 1);
+    const stored = JSON.parse(entries[0]);
+    assert.equal(stored.message, 'fix: ok\n\ndetails');
+    assert.equal(stored.diff, 'diff');
+    assert.equal(stored.model, 'test-model');
+    assert.equal(stored.provider, 'test-provider');
+    assert.ok(!Number.isNaN(Date.parse(stored.timestamp)));
 
     await unlink(historyPath);
     await mkdir(historyPath);
