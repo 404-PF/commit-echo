@@ -300,7 +300,9 @@ test('COMMIT_ECHO_BASE_URL equal to the effective stored endpoint keeps the file
 
     assert.equal(config.apiKey, 'sk-OPENAI-STORED');
   }, {
+    COMMIT_ECHO_PROVIDER: 'openai',
     COMMIT_ECHO_BASE_URL: 'https://api.openai.com/v1/',
+    COMMIT_ECHO_API_KEY: '',
   });
 });
 
