@@ -4,6 +4,7 @@ import { complete, completeStream } from '../providers/index.js';
 import { resolvePrompts, toSuggestions, NO_SUGGESTIONS_ERROR, truncateDiff } from './prompt.js';
 import { buildProfile, formatProfile } from '../history/store.js';
 import { getBranchName, getLastCommitMessage } from '../git/diff.js';
+import { DEFAULT_CHAT_MAX_TOKENS, DEFAULT_CHAT_TEMPERATURE } from '../providers/request.js';
 
 function getApiKeyEnv(config: Config): string | undefined {
   if (config.provider === CUSTOM_PROVIDER_KEY) {
@@ -33,8 +34,8 @@ export function assertApiKeyAvailable(config: Config): string {
   return apiKey;
 }
 
-const SUGGESTION_TEMPERATURE = 0.7;
-const SUGGESTION_MAX_TOKENS = 1024;
+const SUGGESTION_TEMPERATURE = DEFAULT_CHAT_TEMPERATURE;
+const SUGGESTION_MAX_TOKENS = DEFAULT_CHAT_MAX_TOKENS;
 
 async function prepareSuggestionRequest(
   config: Config,

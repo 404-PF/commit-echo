@@ -1,6 +1,8 @@
 import type { ChatParams, ChatResult, Provider, ProviderStreamChunk } from '../types.js';
 import {
   assertOutputNotTruncated,
+  DEFAULT_CHAT_MAX_TOKENS,
+  DEFAULT_CHAT_TEMPERATURE,
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   fetchModelsJson,
   postJsonWithTimeout,
@@ -19,7 +21,7 @@ function buildAnthropicHeaders(apiKey: string): Record<string, string> {
 }
 
 function buildAnthropicRequestBody(params: ChatParams, options: { stream?: boolean } = {}): Record<string, unknown> {
-  const { model, messages, temperature = 0.7, maxTokens = 1024 } = params;
+  const { model, messages, temperature = DEFAULT_CHAT_TEMPERATURE, maxTokens = DEFAULT_CHAT_MAX_TOKENS } = params;
 
   const { system, conversation } = splitSystemMessages(messages);
 
