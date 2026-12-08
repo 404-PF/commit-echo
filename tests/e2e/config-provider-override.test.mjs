@@ -13,7 +13,7 @@ function configDirFor(home) {
       : join(home, '.config', 'commit-echo');
 }
 
-test('COMMIT_ECHO_PROVIDER override does not send the stored OpenAI key to Anthropic', async (t) => {
+test('COMMIT_ECHO_PROVIDER override hides stored OpenAI key and endpoint in config output', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'commit-echo-override-'));
   const configDir = configDirFor(home);
 

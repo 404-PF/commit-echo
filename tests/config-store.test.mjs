@@ -261,6 +261,29 @@ test('COMMIT_ECHO_PROVIDER override does not carry over file apiKey, baseUrl, or
     assert.equal(config.apiKey, undefined);
   }, {
     COMMIT_ECHO_PROVIDER: 'anthropic',
+    COMMIT_ECHO_MODEL: '',
+    COMMIT_ECHO_BASE_URL: '',
+    COMMIT_ECHO_API_KEY: '',
+  });
+});
+
+test('COMMIT_ECHO_BASE_URL override does not send the file apiKey to a different endpoint', async () => {
+  await withTempConfig(async (configPath) => {
+    await writeConfig(configPath, {
+      provider: 'openai',
+      model: 'gpt-4o',
+      baseUrl: 'https://gateway.example.com',
+      apiKey: 'sk-OPENAI-STORED',
+    });
+
+    const config = await loadConfig();
+
+    assert.equal(config.provider, 'openai');
+    assert.equal(config.baseUrl, 'https://other.example.com');
+    assert.equal(config.apiKey, undefined);
+  }, {
+    COMMIT_ECHO_BASE_URL: 'https://other.example.com',
+    COMMIT_ECHO_API_KEY: '',
   });
 });
 
