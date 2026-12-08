@@ -1,8 +1,10 @@
 import { chmod, mkdir, open } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
-import type { CommitEntry, StyleProfile } from '../types.js';
+import type { CommitEntry, Config, StyleProfile } from '../types.js';
 import { getHistoryPath, getConfigDir } from '../config/store.js';
+import { formatCommitMessage } from '../git/diff.js';
+import { getErrorMessage } from '../utils/errors.js';
 import { acquireHistoryLock } from './lock.js';
 
 const CONVENTIONAL_TYPES = [
@@ -222,6 +224,29 @@ function processRemainder(state: HistoryScanState, limit: number): void {
   const remainder =
     state.remainderChunks.length === 1 ? state.remainderChunks[0]! : Buffer.concat(state.remainderChunks);
   processHistoryLine(remainder, state.processedLineCount++, state.entries, state.corruptedLineIndexesFromEnd);
+}
+
+/**
+ * Append a committed diff to history. Returns the error message if recording failed.
+ */
+export async function recordCommitInHistory(input: {
+  message: string;
+  body?: string;
+  diff: string;
+  config: Pick<Config, 'model' | 'provider'>;
+}): Promise<string | undefined> {
+  try {
+    await appendEntry({
+      timestamp: new Date().toISOString(),
+      message: formatCommitMessage(input.message, input.body),
+      diff: input.diff,
+      model: input.config.model,
+      provider: input.config.provider,
+    });
+    return undefined;
+  } catch (err) {
+    return getErrorMessage(err);
+  }
 }
 
 /** Load recent valid history entries while warning once about corrupted JSONL rows. */

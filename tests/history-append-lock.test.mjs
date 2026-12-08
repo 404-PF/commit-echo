@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, unlink, utimes, writeFile } 
 import { platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { appendEntry } from '../dist/history/store.js';
+import { appendEntry, recordCommitInHistory } from '../dist/history/store.js';
 import { acquireHistoryLock, restoreDetachedHistoryLock } from '../dist/history/lock.js';
 
 function configDirFor(home) {
@@ -245,6 +245,45 @@ test('restoreDetachedHistoryLock leaves another writer lock and removes the deta
     assert.equal(await readFile(lockPath, 'utf-8'), 'competing-owner');
     await assert.rejects(readFile(detachedPath, 'utf-8'), { code: 'ENOENT' });
   } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('recordCommitInHistory returns undefined on success and an error message when appending fails', async () => {
+  const originalHome = process.env.HOME;
+  const originalAppData = process.env.APPDATA;
+  const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-record-history-'));
+  const config = { model: 'test-model', provider: 'test-provider' };
+
+  try {
+    process.env.HOME = home;
+    process.env.APPDATA = join(home, 'AppData', 'Roaming');
+    process.env.XDG_CONFIG_HOME = join(home, '.config');
+
+    const historyPath = join(configDirFor(home), 'history.jsonl');
+    await mkdir(configDirFor(home), { recursive: true });
+
+    const successError = await recordCommitInHistory({ message: 'fix: ok', body: 'details', diff: 'diff', config });
+    assert.equal(successError, undefined);
+    const entries = (await readFile(historyPath, 'utf-8')).trim().split('\n');
+    assert.equal(entries.length, 1);
+    const stored = JSON.parse(entries[0]);
+    assert.equal(stored.message, 'fix: ok\n\ndetails');
+    assert.equal(stored.diff, 'diff');
+    assert.equal(stored.model, 'test-model');
+    assert.equal(stored.provider, 'test-provider');
+    assert.ok(!Number.isNaN(Date.parse(stored.timestamp)));
+
+    await unlink(historyPath);
+    await mkdir(historyPath);
+    const failureError = await recordCommitInHistory({ message: 'fix: fail', diff: 'diff', config });
+    assert.equal(typeof failureError, 'string');
+    assert.ok(failureError.length > 0);
+  } finally {
+    restoreEnv('HOME', originalHome);
+    restoreEnv('APPDATA', originalAppData);
+    restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
     await rm(home, { recursive: true, force: true });
   }
 });
