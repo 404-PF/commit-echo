@@ -288,6 +288,22 @@ test('COMMIT_ECHO_BASE_URL override does not send the file apiKey to a different
   });
 });
 
+test('COMMIT_ECHO_BASE_URL equal to the effective stored endpoint keeps the file apiKey', async () => {
+  await withTempConfig(async (configPath) => {
+    await writeConfig(configPath, {
+      provider: 'openai',
+      model: 'gpt-4o',
+      apiKey: 'sk-OPENAI-STORED',
+    });
+
+    const config = await loadConfig();
+
+    assert.equal(config.apiKey, 'sk-OPENAI-STORED');
+  }, {
+    COMMIT_ECHO_BASE_URL: 'https://api.openai.com/v1/',
+  });
+});
+
 test('COMMIT_ECHO_PROVIDER override keeps env-provided model, baseUrl, and apiKey', async () => {
   await withTempConfig(async (configPath) => {
     await writeConfig(configPath, {
