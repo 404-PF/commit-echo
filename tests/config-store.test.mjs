@@ -244,6 +244,90 @@ test('env vars override config file values for numeric options', async () => {
   });
 });
 
+test('COMMIT_ECHO_PROVIDER override does not carry over file apiKey, baseUrl, or model', async () => {
+  await withTempConfig(async (configPath) => {
+    await writeConfig(configPath, {
+      provider: 'openai',
+      model: 'gpt-4o',
+      baseUrl: 'https://gateway.example.com',
+      apiKey: 'sk-OPENAI-STORED',
+    });
+
+    const config = await loadConfig();
+
+    assert.equal(config.provider, 'anthropic');
+    assert.equal(config.model, '');
+    assert.equal(config.baseUrl, undefined);
+    assert.equal(config.apiKey, undefined);
+  }, {
+    COMMIT_ECHO_PROVIDER: 'anthropic',
+    COMMIT_ECHO_MODEL: '',
+    COMMIT_ECHO_BASE_URL: '',
+    COMMIT_ECHO_API_KEY: '',
+  });
+});
+
+test('COMMIT_ECHO_BASE_URL override does not send the file apiKey to a different endpoint', async () => {
+  await withTempConfig(async (configPath) => {
+    await writeConfig(configPath, {
+      provider: 'openai',
+      model: 'gpt-4o',
+      baseUrl: 'https://gateway.example.com',
+      apiKey: 'sk-OPENAI-STORED',
+    });
+
+    const config = await loadConfig();
+
+    assert.equal(config.provider, 'openai');
+    assert.equal(config.baseUrl, 'https://other.example.com');
+    assert.equal(config.apiKey, undefined);
+  }, {
+    COMMIT_ECHO_PROVIDER: 'openai',
+    COMMIT_ECHO_BASE_URL: 'https://other.example.com',
+    COMMIT_ECHO_API_KEY: '',
+  });
+});
+
+test('COMMIT_ECHO_BASE_URL equal to the effective stored endpoint keeps the file apiKey', async () => {
+  await withTempConfig(async (configPath) => {
+    await writeConfig(configPath, {
+      provider: 'openai',
+      model: 'gpt-4o',
+      apiKey: 'sk-OPENAI-STORED',
+    });
+
+    const config = await loadConfig();
+
+    assert.equal(config.apiKey, 'sk-OPENAI-STORED');
+  }, {
+    COMMIT_ECHO_PROVIDER: 'openai',
+    COMMIT_ECHO_BASE_URL: 'https://api.openai.com/v1/',
+    COMMIT_ECHO_API_KEY: '',
+  });
+});
+
+test('COMMIT_ECHO_PROVIDER override keeps env-provided model, baseUrl, and apiKey', async () => {
+  await withTempConfig(async (configPath) => {
+    await writeConfig(configPath, {
+      provider: 'openai',
+      model: 'gpt-4o',
+      baseUrl: 'https://gateway.example.com',
+      apiKey: 'sk-OPENAI-STORED',
+    });
+
+    const config = await loadConfig();
+
+    assert.equal(config.model, 'claude-sonnet-4-20250514');
+    assert.equal(config.baseUrl, 'https://api.anthropic.com');
+    assert.equal(config.apiKey, 'sk-ENV');
+  }, {
+    COMMIT_ECHO_PROVIDER: 'anthropic',
+    COMMIT_ECHO_MODEL: 'claude-sonnet-4-20250514',
+    COMMIT_ECHO_BASE_URL: 'https://api.anthropic.com',
+    COMMIT_ECHO_API_KEY: 'sk-ENV',
+  });
+});
+
 test('env vars fall back to config file values when unset', async () => {
   await withTempConfig(async (configPath) => {
     await writeConfig(configPath, {
