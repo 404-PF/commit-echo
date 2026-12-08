@@ -1,6 +1,8 @@
 import type { ChatParams, ChatResult, Provider } from '../types.js';
 import {
   assertOutputNotTruncated,
+  DEFAULT_CHAT_MAX_TOKENS,
+  DEFAULT_CHAT_TEMPERATURE,
   fetchModelsJson,
   postJsonWithTimeout,
   readResponseJsonWithTimeout,
@@ -10,7 +12,14 @@ import {
 
 export class CohereProvider implements Provider {
   async complete(params: ChatParams): Promise<ChatResult> {
-    const { model, messages, temperature = 0.7, maxTokens = 1024, apiKey, baseUrl } = params;
+    const {
+      model,
+      messages,
+      temperature = DEFAULT_CHAT_TEMPERATURE,
+      maxTokens = DEFAULT_CHAT_MAX_TOKENS,
+      apiKey,
+      baseUrl,
+    } = params;
     const controller = new AbortController();
 
     const url = `${trimTrailingSlashes(baseUrl)}/chat`;

@@ -1,6 +1,8 @@
 import type { ChatMessage } from '../types.js';
 
 export const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS = 30_000;
+export const DEFAULT_CHAT_TEMPERATURE = 0.7;
+export const DEFAULT_CHAT_MAX_TOKENS = 1024;
 
 export const OUTPUT_TRUNCATED_ERROR =
   'LLM output was truncated because it reached the token limit; the suggestion is incomplete.';
