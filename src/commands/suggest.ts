@@ -29,7 +29,7 @@ import { generateSuggestions, generateSuggestionsStream } from '../llm/client.js
 
 import { NO_SUGGESTIONS_ERROR, resolvePrompts, toSuggestions, truncateDiff } from '../llm/prompt.js';
 
-import { appendEntry, buildProfile, formatProfile } from '../history/store.js';
+import { buildProfile, formatProfile, recordCommitInHistory } from '../history/store.js';
 
 import { loadConfigOrReport, requireApiKeyOrReport } from './preflight.js';
 
@@ -187,17 +187,14 @@ async function commitWithVerifiedIndexSnapshot(
   }
   console.log(`${pc.green('✓ Commit created')} ${pc.bold(result.hash)} ${result.summary}`);
 
-  try {
-    await appendEntry({
-      timestamp: new Date().toISOString(),
-      message: selected.body ? `${selected.message}\n\n${selected.body}` : selected.message,
-      diff: committedDiff,
-      model: config.model,
-      provider: config.provider,
-    });
-  } catch (err) {
-    const msg = getErrorMessage(err);
-    console.warn(pc.yellow(`⚠ Commit succeeded but failed to record in history: ${msg}`));
+  const historyError = await recordCommitInHistory({
+    message: selected.message,
+    body: selected.body,
+    diff: committedDiff,
+    config,
+  });
+  if (historyError) {
+    console.warn(pc.yellow(`⚠ Commit succeeded but failed to record in history: ${historyError}`));
   }
 
   outro(pc.green('Commit completed.'));

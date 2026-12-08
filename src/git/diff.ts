@@ -431,8 +431,12 @@ function parseCommitOutput(output: string): CommitResult {
   };
 }
 
+export function formatCommitMessage(message: string, body?: string): string {
+  return body ? `${message}\n\n${body}` : message;
+}
+
 export function commit(message: string, body?: string, cwd = process.cwd(), indexFile?: string): CommitResult {
-  const fullMessage = body ? `${message}\n\n${body}` : message;
+  const fullMessage = formatCommitMessage(message, body);
   const result = spawnSync(getGitExecutable(), ['commit', '-F', '-'], {
     cwd,
     encoding: 'utf-8',

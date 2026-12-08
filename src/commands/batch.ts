@@ -4,7 +4,7 @@ import { intro, outro, confirm, select, text, isCancel } from '@clack/prompts';
 import pc from 'picocolors';
 import { generateSuggestions } from '../llm/client.js';
 import { loadConfigOrReport, requireApiKeyOrReport } from './preflight.js';
-import { buildProfile, appendEntry } from '../history/store.js';
+import { buildProfile, recordCommitInHistory } from '../history/store.js';
 import { getStagedDiff, hasUnstagedChanges } from '../git/diff.js';
 import type { CommitResult } from '../git/diff.js';
 import { showVerboseInfo, commitVerifiedStagedDiff } from './suggest.js';
@@ -93,17 +93,11 @@ async function commitAndRecord(
     return { ok: false, message: msg };
   }
 
-  try {
-    await appendEntry({
-      timestamp: new Date().toISOString(),
-      message: body ? `${message}\n\n${body}` : message,
-      diff: committedDiff,
-      model: config.model,
-      provider: config.provider,
-    });
-  } catch (err) {
-    const msg = getErrorMessage(err);
-    console.warn(pc.yellow(`⚠ Commit succeeded (${commitResult.hash}) but failed to record in history: ${msg}`));
+  const historyError = await recordCommitInHistory({ message, body, diff: committedDiff, config });
+  if (historyError) {
+    console.warn(
+      pc.yellow(`⚠ Commit succeeded (${commitResult.hash}) but failed to record in history: ${historyError}`),
+    );
   }
 
   console.log(`    ${pc.green(`✓ ${pc.bold(commitResult.hash)} ${commitResult.summary}`)}`);

@@ -8,6 +8,7 @@ import {
   checkGitRepoWithSignal,
   getCommitDiff,
   getHeadHash,
+  formatCommitMessage,
   getStagedDiffWithSignal,
   isSameDiff,
   runGitSync,
@@ -185,7 +186,7 @@ async function clearPendingEntryFile(removePendingEntryFile: () => Promise<void>
 
 export function buildHookCommitMessage(selected: Suggestion, existingContent = ''): string {
   const body = selected.body?.replace(/^\n+/, '') ?? '';
-  const message = body ? `${selected.message}\n\n${body}` : selected.message;
+  const message = formatCommitMessage(selected.message, body);
 
   if (!existingContent) {
     return message;
