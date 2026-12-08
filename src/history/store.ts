@@ -226,7 +226,6 @@ function processRemainder(state: HistoryScanState, limit: number): void {
   processHistoryLine(remainder, state.processedLineCount++, state.entries, state.corruptedLineIndexesFromEnd);
 }
 
-/** Load recent valid history entries while warning once about corrupted JSONL rows. */
 /**
  * Append a committed diff to history. Returns the error message if recording failed.
  */
@@ -250,6 +249,7 @@ export async function recordCommitInHistory(input: {
   }
 }
 
+/** Load recent valid history entries while warning once about corrupted JSONL rows. */
 export async function loadEntries(limit = 200): Promise<CommitEntry[]> {
   const historyPath = getHistoryPath();
   if (!existsSync(historyPath)) return [];
