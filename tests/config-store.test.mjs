@@ -282,6 +282,7 @@ test('COMMIT_ECHO_BASE_URL override does not send the file apiKey to a different
     assert.equal(config.baseUrl, 'https://other.example.com');
     assert.equal(config.apiKey, undefined);
   }, {
+    COMMIT_ECHO_PROVIDER: 'openai',
     COMMIT_ECHO_BASE_URL: 'https://other.example.com',
     COMMIT_ECHO_API_KEY: '',
   });
