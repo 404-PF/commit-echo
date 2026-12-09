@@ -197,23 +197,28 @@ export function invalidateConfigCache(configPath?: string): void {
  * Windows) and must never break config loading.
  */
 export async function secureConfigPermissions(): Promise<void> {
-  try {
-    await chmod(getConfigDir(), 0o700);
-  } catch {
-    // best-effort; ignore unsupported platforms or ownership errors
+  const targets: [string, number][] = [
+    [getConfigDir(), 0o700],
+    [getConfigPath(), 0o600],
+    [getHistoryPath(), 0o600],
+  ];
+  for (const [path, mode] of targets) {
+    // best-effort; ignore unsupported platforms, ownership errors, or a missing file
+    await chmod(path, mode).catch(() => {});
   }
+}
 
-  try {
-    await chmod(getConfigPath(), 0o600);
-  } catch {
-    // best-effort; ignore unsupported platforms or ownership errors
-  }
-
-  try {
-    await chmod(getHistoryPath(), 0o600);
-  } catch {
-    // best-effort; history may not exist yet
-  }
+/**
+ * Creates the config directory with 0700 permissions and tightens it if it already exists.
+ * By default chmod errors propagate; pass `ignoreChmodErrors` for best-effort callers.
+ */
+export async function ensureConfigDir({
+  ignoreChmodErrors = false,
+}: { ignoreChmodErrors?: boolean } = {}): Promise<void> {
+  const configDir = getConfigDir();
+  await mkdir(configDir, { recursive: true, mode: 0o700 });
+  const chmodConfigDir = chmod(configDir, 0o700);
+  await (ignoreChmodErrors ? chmodConfigDir.catch(() => {}) : chmodConfigDir);
 }
 
 /** Applies the default values for missing config fields. Does not trim or read env vars. */
@@ -310,9 +315,7 @@ export function loadConfig(): Promise<Config> {
 }
 
 export async function saveConfig(config: Config): Promise<void> {
-  const configDir = getConfigDir();
-  await mkdir(configDir, { recursive: true, mode: 0o700 });
-  await chmod(configDir, 0o700);
+  await ensureConfigDir();
 
   const configPath = getConfigPath();
   const content = JSON.stringify(config, null, 2);
