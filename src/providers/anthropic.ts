@@ -8,9 +8,9 @@ import {
   postJsonWithTimeout,
   readResponseJsonWithTimeout,
   splitSystemMessages,
-  trimTrailingSlashes,
 } from './request.js';
 import { parseAnthropicSseLine, streamSseResponse } from './sse.js';
+import { trimTrailingSlashes } from '../utils/url.js';
 
 function buildAnthropicHeaders(apiKey: string): Record<string, string> {
   return {

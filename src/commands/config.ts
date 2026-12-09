@@ -13,9 +13,9 @@ import {
   withConfigDefaults,
 } from '../config/store.js';
 import { assertKnownProvider, CUSTOM_PROVIDER_KEY, getProviderInfo } from '../providers/index.js';
-import { trimTrailingSlashes } from '../providers/request.js';
 import type { Config } from '../types.js';
 import { getErrorMessage, hasErrorCode } from '../utils/errors.js';
+import { trimTrailingSlashes } from '../utils/url.js';
 
 type ConfigCommandOptions = {
   json?: boolean;

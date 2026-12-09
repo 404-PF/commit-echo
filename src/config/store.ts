@@ -4,6 +4,7 @@ import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import type { Config } from '../types.js';
 import { hasErrorCode } from '../utils/errors.js';
+import { trimTrailingSlashes } from '../utils/url.js';
 import { getProviderInfo } from '../providers/registry.js';
 
 export const DEFAULT_HISTORY_SIZE = 50;
@@ -243,10 +244,6 @@ function validateBaseUrl(baseUrl: string, source: string): void {
   }
 }
 
-function normalizeEndpoint(url: string): string {
-  return url.trim().replace(/\/+$/, '');
-}
-
 /** Resolves the final config by layering `COMMIT_ECHO_*` env vars over parsed file values. */
 function applyEnvOverrides(parsed: Config): Config {
   const historySize = readPositiveIntegerEnvVar('COMMIT_ECHO_HISTORY_SIZE') ?? parsed.historySize;
@@ -256,10 +253,10 @@ function applyEnvOverrides(parsed: Config): Config {
   const envBaseUrl = envValue('COMMIT_ECHO_BASE_URL');
   // File-stored credentials and endpoints belong to the file's provider and endpoint; don't leak them to an overridden one.
   const providerOverridden = envProvider !== undefined && envProvider !== (parsed.provider ?? '').trim();
-  const storedEndpoint = normalizeEndpoint(
+  const storedEndpoint = trimTrailingSlashes(
     parsed.baseUrl?.trim() || getProviderInfo((parsed.provider ?? '').trim())?.baseUrl || '',
   );
-  const endpointOverridden = envBaseUrl !== undefined && normalizeEndpoint(envBaseUrl) !== storedEndpoint;
+  const endpointOverridden = envBaseUrl !== undefined && trimTrailingSlashes(envBaseUrl.trim()) !== storedEndpoint;
   const fileValue = <T>(value: T): T | undefined => (providerOverridden ? undefined : value);
   const fileCredential = <T>(value: T): T | undefined => (providerOverridden || endpointOverridden ? undefined : value);
 

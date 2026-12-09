@@ -9,7 +9,7 @@ import {
   getProviderInfo,
   fetchModels,
 } from '../providers/index.js';
-import { trimTrailingSlashes } from '../providers/request.js';
+import { trimTrailingSlashes } from '../utils/url.js';
 import {
   saveConfig,
   configExists,
@@ -26,7 +26,7 @@ import { installCommitHooks, uninstallCommitHooks } from '../git/hook.js';
 import type { UninstalledCommitHooks } from '../git/hook.js';
 import { getErrorMessage } from '../utils/errors.js';
 
-export const normalizeBaseUrl = trimTrailingSlashes;
+export { trimTrailingSlashes as normalizeBaseUrl };
 
 export function buildApiKeyPrompt(existingKey: string, apiKeyEnv: string) {
   return {
@@ -51,8 +51,8 @@ export function getStoredApiKeyForProvider(
       return undefined;
     }
 
-    const storedUrl = normalizeBaseUrl(storedConfig.baseUrl);
-    const selectedUrl = normalizeBaseUrl(selectedBaseUrl);
+    const storedUrl = trimTrailingSlashes(storedConfig.baseUrl);
+    const selectedUrl = trimTrailingSlashes(selectedBaseUrl);
     if (storedUrl !== selectedUrl) {
       return undefined;
     }
@@ -176,7 +176,7 @@ async function promptProvider(existingConfig: Config | null): Promise<ProviderSe
       },
     });
     if (isCancel(urlResult)) return null;
-    return { providerKey, baseUrl: normalizeBaseUrl(urlResult), apiKeyEnv: CUSTOM_API_KEY_ENV, needsApiKey: true };
+    return { providerKey, baseUrl: trimTrailingSlashes(urlResult), apiKeyEnv: CUSTOM_API_KEY_ENV, needsApiKey: true };
   }
 
   const info = getProviderInfo(providerKey);
