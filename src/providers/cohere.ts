@@ -7,8 +7,8 @@ import {
   postJsonWithTimeout,
   readResponseJsonWithTimeout,
   splitSystemMessages,
-  trimTrailingSlashes,
 } from './request.js';
+import { trimTrailingSlashes } from '../utils/url.js';
 
 export class CohereProvider implements Provider {
   async complete(params: ChatParams): Promise<ChatResult> {

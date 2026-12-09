@@ -18,10 +18,6 @@ export function assertOutputNotTruncated(stopReason: string | null | undefined):
   }
 }
 
-export function trimTrailingSlashes(url: string): string {
-  return url.replace(/\/+$/, '');
-}
-
 export function splitSystemMessages(messages: ChatMessage[]): {
   system: string | undefined;
   conversation: ChatMessage[];
