@@ -197,7 +197,6 @@ test('generateSuggestionsStream resolves repository context for its prompt', asy
       },
       'test-key',
       undefined,
-      undefined,
       repo,
     )) {
       events.push(event);

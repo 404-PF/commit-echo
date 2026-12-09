@@ -84,7 +84,6 @@ export async function generateSuggestions(
   diff: string,
   profileParam?: StyleProfile,
   apiKeyParam?: string,
-  precomputedTruncation?: TruncationInfo,
   signal?: AbortSignal,
   cwdParam = process.cwd(),
 ): Promise<{
@@ -142,7 +141,6 @@ export async function* generateSuggestionsStream(
   profileParam?: StyleProfile,
   apiKeyParam?: string,
   provider?: Provider,
-  precomputedTruncation?: TruncationInfo,
   cwdParam = process.cwd(),
 ): AsyncGenerator<SuggestionStreamEvent> {
   const { truncation, messages, apiKey } = await prepareSuggestionRequest(
