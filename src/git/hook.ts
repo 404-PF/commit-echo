@@ -743,7 +743,6 @@ async function generateHookMessage(
     diffResult.diff,
     profile,
     undefined,
-    undefined,
     deadline.signal,
   );
   deadline.ensureWithinDeadline();
