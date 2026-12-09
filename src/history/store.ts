@@ -1,8 +1,8 @@
-import { chmod, mkdir, open } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
 import type { CommitEntry, Config, StyleProfile } from '../types.js';
-import { getHistoryPath, getConfigDir } from '../config/store.js';
+import { getHistoryPath, ensureConfigDir } from '../config/store.js';
 import { formatCommitMessage } from '../git/diff.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { acquireHistoryLock } from './lock.js';
@@ -161,9 +161,7 @@ export async function readHistoryChunk(
 /** Append one commit entry to the configured JSONL history file. */
 export async function appendEntry(entry: CommitEntry): Promise<void> {
   const historyPath = getHistoryPath();
-  const configDir = getConfigDir();
-  await mkdir(configDir, { recursive: true, mode: 0o700 });
-  await chmod(configDir, 0o700).catch(() => {});
+  await ensureConfigDir({ ignoreChmodErrors: true });
 
   const releaseHistoryLock = await acquireHistoryLock(historyPath);
   try {
