@@ -140,6 +140,21 @@ test('keeps only whole lines from an oversized file before the marker', () => {
   }
 });
 
+test('drops all files after an oversized file that cannot keep any leading line', () => {
+  const longName = 'b'.repeat(200);
+  const FILE_B_LONG = `diff --git a/${longName} b/${longName}\n@@ -1 +1 @@\n-x\n+y`;
+  const FILE_C = `diff --git a/src/c.ts b/src/c.ts\nindex 1..2 100644\n--- a/src/c.ts\n+++ b/src/c.ts\n@@ -1 +1 @@\n-z\n+z`;
+  const threeFileDiff = [FILE_A, FILE_B_LONG, FILE_C].join('\n');
+  const { diff, info } = truncateDiff(threeFileDiff, FILE_A.length + 60);
+
+  assert.equal(info.wasTruncated, true);
+  assert.ok(diff.length <= FILE_A.length + 60);
+  assert.ok(diff.includes('diff --git a/src/a.ts b/src/a.ts'));
+  assert.ok(!diff.includes('src/c.ts'));
+  assert.ok(!diff.includes('+z'));
+  assert.ok(diff.endsWith('[...truncated 2 files...]'));
+});
+
 test('truncates all files when limit is extremely small', () => {
   const twoFileDiff = FILE_A + '\n' + FILE_B;
   const { diff, info } = truncateDiff(twoFileDiff, 10);

@@ -341,9 +341,10 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
   let remaining = maxSize;
   let fullyKept = 0;
   let partialFile: string | null = null;
+  let truncatedAt = false;
 
   for (const section of sections) {
-    if (partialFile) break; // already past the limit
+    if (truncatedAt) break; // already past the limit
 
     const separatorLength = kept.length > 0 ? 1 : 0;
     remaining = Math.max(0, remaining - separatorLength);
@@ -360,6 +361,7 @@ export function truncateDiff(diff: string, maxSize: number): { diff: string; inf
       const markerReserve = 1 + truncationMarker(totalFiles - fullyKept).length;
       const partial = keepLeadingLines(section, remaining, markerReserve);
       remaining -= partial.consumed;
+      truncatedAt = true;
       if (partial.text !== null) {
         partialFile = partial.text;
         kept.push(partialFile);
