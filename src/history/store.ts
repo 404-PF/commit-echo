@@ -252,7 +252,6 @@ export async function loadEntries(limit = 200): Promise<CommitEntry[]> {
   const historyPath = getHistoryPath();
   if (!existsSync(historyPath)) return [];
 
-  const corruptedLineNumbers: Array<number | undefined> = [];
   const state: HistoryScanState = {
     entries: [],
     processedLineCount: 0,
@@ -278,28 +277,27 @@ export async function loadEntries(limit = 200): Promise<CommitEntry[]> {
     if (position === 0 && state.entries.length < limit) {
       processRemainder(state, limit);
     }
-
-    for (const lineIndexFromEnd of state.corruptedLineIndexesFromEnd) {
-      corruptedLineNumbers.push(
-        state.totalLineCount === undefined ? undefined : state.totalLineCount - lineIndexFromEnd,
-      );
-    }
   } finally {
     await history.close();
   }
 
-  warnCorruptedHistory(historyPath, corruptedLineNumbers);
+  warnCorruptedHistory(historyPath, state.corruptedLineIndexesFromEnd, state.totalLineCount);
 
   return state.entries;
 }
 
 /** Emit a compact warning that identifies corrupted history line numbers. */
-function warnCorruptedHistory(historyPath: string, corruptedLineNumbers: Array<number | undefined>): void {
-  if (corruptedLineNumbers.length === 0) return;
+function warnCorruptedHistory(
+  historyPath: string,
+  corruptedLineIndexesFromEnd: number[],
+  totalLineCount: number | undefined,
+): void {
+  const count = corruptedLineIndexesFromEnd.length;
+  if (count === 0) return;
 
-  const count = corruptedLineNumbers.length;
   const noun = count === 1 ? 'entry' : 'entries';
-  const knownLineNumbers = corruptedLineNumbers.filter((lineNumber): lineNumber is number => lineNumber !== undefined);
+  const knownLineNumbers =
+    totalLineCount === undefined ? [] : corruptedLineIndexesFromEnd.map((index) => totalLineCount - index);
   const lines = knownLineNumbers
     .slice(0, 5)
     .sort((a, b) => a - b)
