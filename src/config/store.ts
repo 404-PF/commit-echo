@@ -10,14 +10,17 @@ import { getProviderInfo } from '../providers/registry.js';
 export const DEFAULT_HISTORY_SIZE = 50;
 export const DEFAULT_MAX_DIFF_SIZE = 4000;
 
-type StringConfigField =
-  | 'provider'
-  | 'model'
-  | 'baseUrl'
-  | 'apiKey'
-  | 'systemPromptTemplate'
-  | 'userPromptTemplate'
-  | 'templatePath';
+const STRING_CONFIG_FIELDS = [
+  'provider',
+  'model',
+  'baseUrl',
+  'apiKey',
+  'systemPromptTemplate',
+  'userPromptTemplate',
+  'templatePath',
+] as const;
+
+type StringConfigField = (typeof STRING_CONFIG_FIELDS)[number];
 
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -153,16 +156,11 @@ async function readConfigFile(): Promise<Partial<Config>> {
 }
 
 function normalizeStringConfigFields(parsed: Partial<Config>, configPath: string): Partial<Config> {
-  return {
-    ...parsed,
-    provider: readStringConfigValue(parsed.provider, 'provider', configPath),
-    model: readStringConfigValue(parsed.model, 'model', configPath),
-    baseUrl: readStringConfigValue(parsed.baseUrl, 'baseUrl', configPath),
-    apiKey: readStringConfigValue(parsed.apiKey, 'apiKey', configPath),
-    systemPromptTemplate: readStringConfigValue(parsed.systemPromptTemplate, 'systemPromptTemplate', configPath),
-    userPromptTemplate: readStringConfigValue(parsed.userPromptTemplate, 'userPromptTemplate', configPath),
-    templatePath: readStringConfigValue(parsed.templatePath, 'templatePath', configPath),
-  };
+  const normalized: Partial<Config> = { ...parsed };
+  for (const field of STRING_CONFIG_FIELDS) {
+    normalized[field] = readStringConfigValue(parsed[field], field, configPath);
+  }
+  return normalized;
 }
 
 export async function loadRawConfig(): Promise<Partial<Config>> {
