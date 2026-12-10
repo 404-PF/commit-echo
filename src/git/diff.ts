@@ -503,25 +503,18 @@ export function getRepoRoot(): string {
   return normalize(runGitSync(['rev-parse', '--show-toplevel']).trim());
 }
 
-export function getBranchName(cwd = process.cwd()): string {
+function readGitOutputOr(args: string[], fallback: string, cwd: string, stdio?: 'pipe'): string {
   try {
-    return runGitSync(['rev-parse', '--abbrev-ref', 'HEAD'], {
-      cwd,
-      env: getGitEnv(),
-    }).trim();
+    return runGitSync(args, { cwd, env: getGitEnv(), stdio }).trim();
   } catch {
-    return 'unknown';
+    return fallback;
   }
 }
 
+export function getBranchName(cwd = process.cwd()): string {
+  return readGitOutputOr(['rev-parse', '--abbrev-ref', 'HEAD'], 'unknown', cwd);
+}
+
 export function getLastCommitMessage(cwd = process.cwd()): string {
-  try {
-    return runGitSync(['log', '-1', '--format=%s'], {
-      cwd,
-      env: getGitEnv(),
-      stdio: 'pipe',
-    }).trim();
-  } catch {
-    return '';
-  }
+  return readGitOutputOr(['log', '-1', '--format=%s'], '', cwd, 'pipe');
 }
