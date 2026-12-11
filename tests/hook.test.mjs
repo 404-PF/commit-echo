@@ -1322,7 +1322,7 @@ test('runPrepareCommitMsgHook reports when rolling back a late message write fai
 
     assert.equal(
       warning,
-      'commit-echo hook: timed out after 20ms; leaving commit message unchanged. Restoring the original message also failed (restore disk failure); the file may still contain the suggestion.',
+      'commit-echo hook: timed out after 20ms; restoring the original message also failed (restore disk failure); the file may still contain the suggestion.',
     );
   } finally {
     rmSync(repoDir, { recursive: true, force: true });

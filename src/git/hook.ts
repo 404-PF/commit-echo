@@ -800,7 +800,8 @@ export async function runPrepareCommitMsgHook(
     return;
   }
 
-  const deadline = createHookDeadline(deps.timeoutMs ?? PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS);
+  const timeoutMs = deps.timeoutMs ?? PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS;
+  const deadline = createHookDeadline(timeoutMs);
   let originalMessage: string | undefined;
   let messageWriteAttempted = false;
 
@@ -837,10 +838,9 @@ export async function runPrepareCommitMsgHook(
         messageWriteAttempted,
         originalMessage,
       });
-      message = deadline.timeoutError?.message ?? message;
-      if (restoreError) {
-        message += ` Restoring the original message also failed (${restoreError}); the file may still contain the suggestion.`;
-      }
+      message = restoreError
+        ? `timed out after ${timeoutMs}ms; restoring the original message also failed (${restoreError}); the file may still contain the suggestion.`
+        : (deadline.timeoutError?.message ?? message);
     }
 
     await clearPendingEntryFile(deps.removePendingEntryFile);
