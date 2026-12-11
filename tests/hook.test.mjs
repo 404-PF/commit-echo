@@ -1275,6 +1275,60 @@ test('runPrepareCommitMsgHook applies its deadline to config loading', async () 
   assert.equal(configLoaded, true);
 });
 
+test('runPrepareCommitMsgHook reports when rolling back a late message write fails', async () => {
+  const repoDir = mkdtempSync(join(tmpdir(), 'commit-echo-hook-restore-fail-'));
+  const messageFile = join(repoDir, 'COMMIT_EDITMSG');
+  const originalMessage = 'original commit title\n';
+  writeFileSync(messageFile, originalMessage, 'utf-8');
+
+  try {
+    let warning = '';
+
+    await runPrepareCommitMsgHook(
+      { messageFile, source: 'template' },
+      {
+        checkGitRepo: () => {},
+        loadConfig: async () => ({
+          provider: 'mock',
+          model: 'mock-model',
+          historySize: 3,
+          maxDiffSize: 4000,
+        }),
+        getStagedDiff: () => ({
+          diff: 'diff --git a/file b/file\n+hello',
+          hasChanges: true,
+          staged: true,
+        }),
+        buildProfile: async () => MOCK_PROFILE,
+        generateSuggestions: async () => ({
+          suggestions: [{ index: 1, message: 'feat: generated message' }],
+        }),
+        readMessageFile: async (filePath) => readFileSync(filePath, 'utf-8'),
+        writeMessageFile: async (filePath, nextContent) => {
+          if (nextContent === originalMessage) {
+            throw new Error('restore disk failure');
+          }
+          writeFileSync(filePath, nextContent, 'utf-8');
+          await new Promise((resolve) => setTimeout(resolve, 30));
+        },
+        writePendingEntryFile: async () => {},
+        removePendingEntryFile: async () => {},
+        warn: (message) => {
+          warning = message;
+        },
+        timeoutMs: 20,
+      },
+    );
+
+    assert.equal(
+      warning,
+      'commit-echo hook: timed out after 20ms; restoring the original message also failed (restore disk failure); the file may still contain the suggestion.',
+    );
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test('runPrepareCommitMsgHook waits for and rolls back a late message write', async () => {
   const repoDir = mkdtempSync(join(tmpdir(), 'commit-echo-hook-write-timeout-'));
   const messageFile = join(repoDir, 'COMMIT_EDITMSG');

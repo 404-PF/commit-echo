@@ -751,6 +751,35 @@ async function generateHookMessage(
   return { config, diff: diffResult.diff, selected };
 }
 
+async function settleTimedOutHookOperation({
+  deps,
+  messageFile,
+  hookOperation,
+  messageWriteAttempted,
+  originalMessage,
+}: {
+  deps: PrepareCommitMsgHookDeps;
+  messageFile: string;
+  hookOperation: Promise<void> | undefined;
+  messageWriteAttempted: boolean;
+  originalMessage: string | undefined;
+}): Promise<string | undefined> {
+  if (messageWriteAttempted) {
+    await hookOperation?.catch(() => {});
+  } else {
+    void hookOperation?.catch(() => {});
+  }
+
+  if (messageWriteAttempted && originalMessage !== undefined) {
+    try {
+      await deps.writeMessageFile(messageFile, originalMessage);
+    } catch (err) {
+      return getErrorMessage(err);
+    }
+  }
+  return undefined;
+}
+
 export async function runPrepareCommitMsgHook(
   args: PrepareCommitMsgHookArgs,
   deps: PrepareCommitMsgHookDeps = {
@@ -771,7 +800,8 @@ export async function runPrepareCommitMsgHook(
     return;
   }
 
-  const deadline = createHookDeadline(deps.timeoutMs ?? PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS);
+  const timeoutMs = deps.timeoutMs ?? PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS;
+  const deadline = createHookDeadline(timeoutMs);
   let originalMessage: string | undefined;
   let messageWriteAttempted = false;
 
@@ -799,25 +829,21 @@ export async function runPrepareCommitMsgHook(
 
     await Promise.race([hookOperation, deadline.expired]);
   } catch (err) {
+    let message = getErrorMessage(err);
     if (deadline.timedOut) {
-      if (messageWriteAttempted) {
-        await hookOperation?.catch(() => {});
-      } else {
-        void hookOperation?.catch(() => {});
-      }
-
-      if (messageWriteAttempted && originalMessage !== undefined) {
-        await deps.writeMessageFile(args.messageFile, originalMessage).catch(() => {});
-      }
-
-      await clearPendingEntryFile(deps.removePendingEntryFile);
-      const message = deadline.timeoutError?.message ?? getErrorMessage(err);
-      deps.warn('commit-echo hook: ' + message);
-      return;
+      const restoreError = await settleTimedOutHookOperation({
+        deps,
+        messageFile: args.messageFile,
+        hookOperation,
+        messageWriteAttempted,
+        originalMessage,
+      });
+      message = restoreError
+        ? `timed out after ${timeoutMs}ms; restoring the original message also failed (${restoreError}); the file may still contain the suggestion.`
+        : (deadline.timeoutError?.message ?? message);
     }
 
     await clearPendingEntryFile(deps.removePendingEntryFile);
-    const message = getErrorMessage(err);
     deps.warn('commit-echo hook: ' + message);
   } finally {
     deadline.dispose();
