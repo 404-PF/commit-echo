@@ -427,7 +427,11 @@ function aggregateProfile(records: CommitMessageAnalysis[]): StyleProfile {
 
 /** Build a style profile from recent commit history entries. */
 export async function buildProfile(historySize: number): Promise<StyleProfile> {
-  const entries = await loadEntries(historySize);
+  return buildProfileFromEntries(await loadEntries(historySize));
+}
+
+/** Build a style profile from already-loaded commit history entries. */
+export function buildProfileFromEntries(entries: CommitEntry[]): StyleProfile {
   return aggregateProfile(entries.map((entry) => analyzeCommitMessage(entry.message)));
 }
 
