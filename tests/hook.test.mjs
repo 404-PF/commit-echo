@@ -1227,7 +1227,8 @@ test('runPrepareCommitMsgHook times out LLM work without changing the message', 
   }
 });
 
-test('runPrepareCommitMsgHook writes the suggestion when the LLM answers inside the budget', async () => {
+test('runPrepareCommitMsgHook uses a default budget covering headers and body reads', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const repoDir = mkdtempSync(join(tmpdir(), 'commit-echo-hook-slow-llm-'));
   const messageFile = join(repoDir, 'COMMIT_EDITMSG');
   writeFileSync(messageFile, '', 'utf-8');
@@ -1235,8 +1236,13 @@ test('runPrepareCommitMsgHook writes the suggestion when the LLM answers inside 
   try {
     let warning = '';
     let pendingWritten = false;
+    let llmStarted;
+    const llmStartedPromise = new Promise((resolve) => {
+      llmStarted = resolve;
+    });
+    let answerLlm;
 
-    await runPrepareCommitMsgHook(
+    const run = runPrepareCommitMsgHook(
       { messageFile, source: 'template' },
       {
         checkGitRepo: () => {},
@@ -1248,9 +1254,10 @@ test('runPrepareCommitMsgHook writes the suggestion when the LLM answers inside 
         }),
         getStagedDiff: () => ({ diff: 'diff --git a/file b/file\n+hello', hasChanges: true, staged: true }),
         buildProfile: async () => MOCK_PROFILE,
-        generateSuggestions: async () =>
+        generateSuggestions: () =>
           new Promise((resolve) => {
-            setTimeout(() => resolve({ suggestions: [{ message: 'feat: slow but fine' }] }), 200);
+            answerLlm = () => resolve({ suggestions: [{ message: 'feat: slow but fine' }] });
+            llmStarted();
           }),
         readMessageFile: async (filePath) => readFileSync(filePath, 'utf-8'),
         writeMessageFile: async (filePath, content) => writeFileSync(filePath, content, 'utf-8'),
@@ -1261,9 +1268,14 @@ test('runPrepareCommitMsgHook writes the suggestion when the LLM answers inside 
         warn: (message) => {
           warning = message;
         },
-        timeoutMs: 1_000,
       },
     );
+
+    await llmStartedPromise;
+    // Headers can take up to one provider timeout and the body read another, so answer after 40s.
+    t.mock.timers.tick(40_000);
+    answerLlm();
+    await run;
 
     assert.equal(warning, '');
     assert.equal(pendingWritten, true);
