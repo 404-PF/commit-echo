@@ -763,7 +763,7 @@ async function settleTimedOutHookOperation({
   hookOperation: Promise<void> | undefined;
   messageWriteAttempted: boolean;
   originalMessage: string | undefined;
-}): Promise<void> {
+}): Promise<string | undefined> {
   if (messageWriteAttempted) {
     await hookOperation?.catch(() => {});
   } else {
@@ -771,8 +771,13 @@ async function settleTimedOutHookOperation({
   }
 
   if (messageWriteAttempted && originalMessage !== undefined) {
-    await deps.writeMessageFile(messageFile, originalMessage).catch(() => {});
+    try {
+      await deps.writeMessageFile(messageFile, originalMessage);
+    } catch (err) {
+      return getErrorMessage(err);
+    }
   }
+  return undefined;
 }
 
 export async function runPrepareCommitMsgHook(
@@ -825,7 +830,7 @@ export async function runPrepareCommitMsgHook(
   } catch (err) {
     let message = getErrorMessage(err);
     if (deadline.timedOut) {
-      await settleTimedOutHookOperation({
+      const restoreError = await settleTimedOutHookOperation({
         deps,
         messageFile: args.messageFile,
         hookOperation,
@@ -833,6 +838,9 @@ export async function runPrepareCommitMsgHook(
         originalMessage,
       });
       message = deadline.timeoutError?.message ?? message;
+      if (restoreError) {
+        message += ` Restoring the original message also failed (${restoreError}); the file may still contain the suggestion.`;
+      }
     }
 
     await clearPendingEntryFile(deps.removePendingEntryFile);
