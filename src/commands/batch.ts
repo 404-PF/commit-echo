@@ -104,6 +104,60 @@ async function commitAndRecord(
   return { ok: true };
 }
 
+type RepoPromptOutcome =
+  | { status: 'selected'; message: string; body: string | undefined }
+  | { status: 'skipped' | 'failed'; message: string };
+
+async function promptForRepoCommit(repoName: string, suggestions: Suggestion[]): Promise<RepoPromptOutcome> {
+  const proceed = await confirm({
+    message: `Commit changes in ${repoName}?`,
+    initialValue: true,
+  });
+
+  if (isCancel(proceed)) {
+    console.log(`    ${pc.dim('– Cancelled, skipping')}`);
+    return { status: 'skipped', message: 'Cancelled' };
+  }
+
+  if (!proceed) {
+    console.log(`    ${pc.dim('– Skipped')}`);
+    return { status: 'skipped', message: 'User skipped' };
+  }
+
+  const suggestionOptions = suggestions.map((s) => ({
+    value: s.index,
+    label: truncateLabel(s.message),
+  }));
+
+  const selectedIndex = await select({
+    message: `Select message for ${repoName}:`,
+    options: suggestionOptions,
+  });
+
+  if (isCancel(selectedIndex)) {
+    console.log(`    ${pc.dim('– Cancelled, skipping')}`);
+    return { status: 'skipped', message: 'Cancelled' };
+  }
+
+  const selected = suggestions.find((s) => s.index === selectedIndex);
+  if (!selected) {
+    console.log(`    ${pc.red('✖ Invalid selection')}`);
+    return { status: 'failed', message: 'Invalid selection' };
+  }
+
+  // Prompt for an optional commit body (consistent with `suggest` UX)
+  const customBody = await text({
+    message: `Optional body for ${repoName}:`,
+    initialValue: selected.body ?? '',
+  });
+  if (isCancel(customBody)) {
+    console.log(`    ${pc.dim('– Cancelled, skipping')}`);
+    return { status: 'skipped', message: 'Cancelled' };
+  }
+
+  return { status: 'selected', message: selected.message, body: resolveCustomBody(customBody) };
+}
+
 export async function batchCommand(
   options: {
     directory?: string;
@@ -237,68 +291,16 @@ export async function batchCommand(
       }
     } else if (suggestions.length > 0) {
       // Interactive mode: prompt per repo
-      const proceed = await confirm({
-        message: `Commit changes in ${repoName}?`,
-        initialValue: true,
-      });
-
-      if (isCancel(proceed)) {
-        console.log(`    ${pc.dim('– Cancelled, skipping')}`);
-        record('skipped', 'Cancelled');
+      const pick = await promptForRepoCommit(repoName, suggestions);
+      if (pick.status !== 'selected') {
+        record(pick.status, pick.message);
         console.log('');
         continue;
       }
 
-      if (!proceed) {
-        console.log(`    ${pc.dim('– Skipped')}`);
-        record('skipped', 'User skipped');
-        console.log('');
-        continue;
-      }
-
-      // Let user select which suggestion to use
-      const suggestionOptions = suggestions.map((s) => ({
-        value: s.index,
-        label: truncateLabel(s.message),
-      }));
-
-      const selectedIndex = await select({
-        message: `Select message for ${repoName}:`,
-        options: suggestionOptions,
-      });
-
-      if (isCancel(selectedIndex)) {
-        console.log(`    ${pc.dim('– Cancelled, skipping')}`);
-        record('skipped', 'Cancelled');
-        console.log('');
-        continue;
-      }
-
-      const selected = suggestions.find((s) => s.index === selectedIndex);
-      if (!selected) {
-        console.log(`    ${pc.red('✖ Invalid selection')}`);
-        record('failed', 'Invalid selection');
-        console.log('');
-        continue;
-      }
-
-      // Prompt for an optional commit body (consistent with `suggest` UX)
-      const customBody = await text({
-        message: `Optional body for ${repoName}:`,
-        initialValue: selected.body ?? '',
-      });
-      if (isCancel(customBody)) {
-        console.log(`    ${pc.dim('– Cancelled, skipping')}`);
-        record('skipped', 'Cancelled');
-        console.log('');
-        continue;
-      }
-
-      const finalBody = resolveCustomBody(customBody);
-
-      const outcome = await commitAndRecord(repoPath, diff, selected.message, finalBody, config);
+      const outcome = await commitAndRecord(repoPath, diff, pick.message, pick.body, config);
       if (outcome.ok) {
-        record('success', selected.message);
+        record('success', pick.message);
       } else {
         record('failed', outcome.message);
         console.log('');
