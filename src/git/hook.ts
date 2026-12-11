@@ -17,6 +17,7 @@ import type { DiffResult } from './diff.js';
 import { loadConfig } from '../config/store.js';
 import { appendEntry, buildProfile } from '../history/store.js';
 import { generateSuggestions } from '../llm/client.js';
+import { DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS } from '../providers/request.js';
 import { getErrorMessage, hasErrorCode } from '../utils/errors.js';
 
 const MANAGED_HOOK_MARKER = '# commit-echo managed hook';
@@ -24,7 +25,8 @@ const PREPARE_COMMIT_MSG_HOOK_NAME = 'prepare-commit-msg';
 const POST_COMMIT_HOOK_NAME = 'post-commit';
 const PENDING_HOOK_ENTRY_FILE = 'commit-echo-pending-entry.json';
 const BACKUP_OWNER_MARKER = '# commit-echo managed backup';
-export const PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS = 5_000;
+// Provider headers and body reads each get their own timeout budget, so one request can take up to twice that.
+export const PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS = 2 * DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS + 5_000;
 
 export interface PrepareCommitMsgHookArgs {
   messageFile: string;
