@@ -118,6 +118,18 @@ function isCommitEntry(value: unknown): value is CommitEntry {
   );
 }
 
+/** Parse a history line, returning undefined for blank, corrupted, or schema-invalid rows. */
+function parseHistoryLine(line: string): CommitEntry | undefined {
+  if (line.trim().length === 0) return undefined;
+
+  try {
+    const parsed: unknown = JSON.parse(line);
+    return isCommitEntry(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Parse a single line buffer, pushing valid entries or recording corrupted line numbers. */
 function processHistoryLine(
   lineBytes: Buffer,
@@ -128,14 +140,10 @@ function processHistoryLine(
   const line = lineBytes.toString('utf-8');
   if (line.trim().length === 0) return;
 
-  try {
-    const parsed: unknown = JSON.parse(line);
-    if (!isCommitEntry(parsed)) {
-      corruptedLineIndexesFromEnd.push(lineIndexFromEnd);
-      return;
-    }
+  const parsed = parseHistoryLine(line);
+  if (parsed) {
     entries.push(parsed);
-  } catch {
+  } else {
     corruptedLineIndexesFromEnd.push(lineIndexFromEnd);
   }
 }
@@ -308,37 +316,33 @@ function warnCorruptedHistory(
   console.warn(`Warning: ignored ${count} corrupted commit history ${noun} in ${historyPath} (${location}).`);
 }
 
-/** Count raw history rows in the configured history file. */
+/** Count valid commit entries in the configured history file, skipping corrupted rows. */
 export async function countEntries(): Promise<number> {
   const historyPath = getHistoryPath();
   if (!existsSync(historyPath)) return 0;
 
   const historyStream = createReadStream(historyPath, { encoding: 'utf-8' });
   let count = 0;
-  let lineHasContent = false;
-  let pendingCarriageReturn = false;
+  let pendingLine = '';
 
   try {
     for await (const chunk of historyStream) {
-      for (const character of chunk) {
-        if (character === '\n') {
-          if (lineHasContent) count++;
-          lineHasContent = false;
-          pendingCarriageReturn = false;
-          continue;
-        }
-
-        if (pendingCarriageReturn) lineHasContent = true;
-        pendingCarriageReturn = character === '\r';
-        if (character !== '\r') lineHasContent = true;
+      let lineStart = 0;
+      let newlineIndex = chunk.indexOf('\n');
+      while (newlineIndex !== -1) {
+        pendingLine += chunk.slice(lineStart, newlineIndex);
+        if (parseHistoryLine(pendingLine)) count++;
+        pendingLine = '';
+        lineStart = newlineIndex + 1;
+        newlineIndex = chunk.indexOf('\n', lineStart);
       }
+      pendingLine += chunk.slice(lineStart);
     }
   } finally {
     historyStream.destroy();
   }
 
-  if (pendingCarriageReturn) lineHasContent = true;
-  if (lineHasContent) count++;
+  if (parseHistoryLine(pendingLine)) count++;
 
   return count;
 }

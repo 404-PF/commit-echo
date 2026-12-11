@@ -249,17 +249,18 @@ test('loadEntries uses a generic location for corrupted rows in a partial scan',
   );
 });
 
-test('countEntries counts raw non-empty history rows, including malformed JSON lines', async () => {
+test('countEntries counts only valid commit rows, skipping malformed and schema-invalid lines', async () => {
   await withIsolatedHistory(
     [
       validEntry('fix: keep first valid entry', '2026-06-01T00:00:00Z'),
       '',
       '{invalid line',
+      '{"bad":1}',
       validEntry('feat: keep latest valid entry', '2026-06-01T00:00:01Z'),
     ],
     async () => {
-      // countEntries reports stored JSONL rows; parsing validity is handled by loadEntries.
-      assert.equal(await countEntries(), 3);
+      assert.equal(await countEntries(), 2);
+      assert.equal((await loadEntries()).length, 2);
     },
   );
 });
@@ -280,9 +281,9 @@ test('countEntries preserves standalone carriage returns inside LF-delimited row
   assert.equal(Buffer.byteLength(firstEntry, 'utf8'), 65525);
 
   await withIsolatedHistory(
-    [firstEntry, 'malformed\rrow'],
+    [firstEntry, `malformed\r${validEntry('feat: second entry', '2026-06-01T00:00:01Z')}`],
     async ({ warnings }) => {
-      assert.equal(await countEntries(), 2);
+      assert.equal(await countEntries(), 1);
 
       const entries = await loadEntries();
       assert.equal(entries.length, 1);

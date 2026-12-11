@@ -29,6 +29,8 @@ async function loadHistorySnapshot(): Promise<HistorySnapshot> {
   const total = await countEntries();
 
   if (total === 0) {
+    // Scan so corrupted-row warnings still surface when no valid entries exist.
+    await loadEntries(1);
     return { status: 'empty' };
   }
 
