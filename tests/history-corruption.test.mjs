@@ -281,7 +281,7 @@ test('countEntries preserves standalone carriage returns inside LF-delimited row
   assert.equal(Buffer.byteLength(firstEntry, 'utf8'), 65525);
 
   await withIsolatedHistory(
-    [firstEntry, 'malformed\rrow'],
+    [firstEntry, `malformed\r${validEntry('feat: second entry', '2026-06-01T00:00:01Z')}`],
     async ({ warnings }) => {
       assert.equal(await countEntries(), 1);
 
