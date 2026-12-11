@@ -1227,6 +1227,52 @@ test('runPrepareCommitMsgHook times out LLM work without changing the message', 
   }
 });
 
+test('runPrepareCommitMsgHook writes the suggestion when the LLM answers inside the budget', async () => {
+  const repoDir = mkdtempSync(join(tmpdir(), 'commit-echo-hook-slow-llm-'));
+  const messageFile = join(repoDir, 'COMMIT_EDITMSG');
+  writeFileSync(messageFile, '', 'utf-8');
+
+  try {
+    let warning = '';
+    let pendingWritten = false;
+
+    await runPrepareCommitMsgHook(
+      { messageFile, source: 'template' },
+      {
+        checkGitRepo: () => {},
+        loadConfig: async () => ({
+          provider: 'mock',
+          model: 'mock-model',
+          historySize: 3,
+          maxDiffSize: 4000,
+        }),
+        getStagedDiff: () => ({ diff: 'diff --git a/file b/file\n+hello', hasChanges: true, staged: true }),
+        buildProfile: async () => MOCK_PROFILE,
+        generateSuggestions: async () =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve({ suggestions: [{ message: 'feat: slow but fine' }] }), 200);
+          }),
+        readMessageFile: async (filePath) => readFileSync(filePath, 'utf-8'),
+        writeMessageFile: async (filePath, content) => writeFileSync(filePath, content, 'utf-8'),
+        writePendingEntryFile: async () => {
+          pendingWritten = true;
+        },
+        removePendingEntryFile: async () => {},
+        warn: (message) => {
+          warning = message;
+        },
+        timeoutMs: 1_000,
+      },
+    );
+
+    assert.equal(warning, '');
+    assert.equal(pendingWritten, true);
+    assert.match(readFileSync(messageFile, 'utf-8'), /feat: slow but fine/);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test('runPrepareCommitMsgHook applies its deadline to config loading', async () => {
   let warning = '';
   let configLoaded = false;
