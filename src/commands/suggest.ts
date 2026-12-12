@@ -44,6 +44,11 @@ type SuggestPromptAdapter = {
 
 const defaultPrompts: SuggestPromptAdapter = { confirm, select, text };
 
+function cancelSuggestion(): true {
+  outro('Cancelled.');
+  return true;
+}
+
 function showTruncationWarning(info: TruncationInfo): void {
   const pct = ((info.truncatedSize / info.originalSize) * 100).toFixed(1);
   console.warn(
@@ -516,8 +521,7 @@ async function selectAndFinish(
     });
 
     if (isCancel(action) || action === 'cancel') {
-      outro('Cancelled.');
-      return true;
+      return cancelSuggestion();
     }
 
     if (action === 'regenerate') {
@@ -535,8 +539,7 @@ async function selectAndFinish(
     });
 
     if (isCancel(selectedIndex)) {
-      outro('Cancelled.');
-      return true;
+      return cancelSuggestion();
     }
 
     const selected = suggestions.find((s) => s.index === selectedIndex);
@@ -586,8 +589,7 @@ async function acceptAndCommit(
     initialValue: false,
   });
   if (isCancel(edit)) {
-    outro('Cancelled.');
-    return true;
+    return cancelSuggestion();
   }
 
   let finalMessage = selected.message;
@@ -599,8 +601,7 @@ async function acceptAndCommit(
       initialValue: selected.message,
     });
     if (isCancel(editedMessage)) {
-      outro('Cancelled.');
-      return true;
+      return cancelSuggestion();
     }
     finalMessage = editedMessage;
 
@@ -609,8 +610,7 @@ async function acceptAndCommit(
       initialValue: selected.body ?? '',
     });
     if (isCancel(editedBody)) {
-      outro('Cancelled.');
-      return true;
+      return cancelSuggestion();
     }
     finalBody = editedBody || undefined;
   }
