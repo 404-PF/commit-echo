@@ -215,6 +215,13 @@ function reportMissingConfig(exitCode?: number): void {
   }
 }
 
+/** Prints a failed config set banner and sets a non-zero exit code. */
+function reportConfigSetFailure(message: string): void {
+  intro(pc.bold(pc.cyan('commit-echo config')));
+  outro(pc.red(message));
+  process.exitCode = 1;
+}
+
 /** Displays the current commit-echo configuration without exposing secret values. */
 export async function configCommand(options: ConfigCommandOptions = {}): Promise<void> {
   if (!configExists()) {
@@ -257,9 +264,7 @@ export async function configSetCommand(key: string, value: string): Promise<void
   }
 
   if (!isConfigSetKey(key)) {
-    intro(pc.bold(pc.cyan('commit-echo config')));
-    outro(pc.red(`Unknown config key: ${key}. Valid keys: ${CONFIG_SET_KEYS.join(', ')}`));
-    process.exitCode = 1;
+    reportConfigSetFailure(`Unknown config key: ${key}. Valid keys: ${CONFIG_SET_KEYS.join(', ')}`);
     return;
   }
 
@@ -269,9 +274,7 @@ export async function configSetCommand(key: string, value: string): Promise<void
   try {
     updatedConfig = updateConfigFromRawValue(nextConfig, key, value);
   } catch (error) {
-    intro(pc.bold(pc.cyan('commit-echo config')));
-    outro(pc.red(getErrorMessage(error)));
-    process.exitCode = 1;
+    reportConfigSetFailure(getErrorMessage(error));
     return;
   }
 
