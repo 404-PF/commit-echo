@@ -41,19 +41,37 @@ function buildOpenAiRequestBody(params: ChatParams, options: { stream?: boolean 
   return body;
 }
 
-export class OpenAICompatibleProvider implements Provider {
-  async complete(params: ChatParams): Promise<ChatResult> {
-    const { model, apiKey, baseUrl } = params;
-    const controller = new AbortController();
+async function postChatRequest(
+  params: ChatParams,
+  options: { stream?: boolean; label: string; responseLabel: string },
+): Promise<{ response: Response; controller: AbortController }> {
+  const { apiKey, baseUrl } = params;
+  const controller = new AbortController();
+  const url = `${trimTrailingSlashes(baseUrl)}/chat/completions`;
 
-    const url = `${trimTrailingSlashes(baseUrl)}/chat/completions`;
-
-    const response = await postJsonWithTimeout(url, buildHeaders(apiKey), buildOpenAiRequestBody(params), {
-      label: 'OpenAI-compatible API request',
-      responseLabel: 'OpenAI-compatible API response',
+  const response = await postJsonWithTimeout(
+    url,
+    buildHeaders(apiKey),
+    buildOpenAiRequestBody(params, { stream: options.stream }),
+    {
+      label: options.label,
+      responseLabel: options.responseLabel,
       errorPrefix: 'OpenAI-compatible API error',
       controller,
       signal: params.signal,
+    },
+  );
+
+  return { response, controller };
+}
+
+export class OpenAICompatibleProvider implements Provider {
+  async complete(params: ChatParams): Promise<ChatResult> {
+    const { model } = params;
+
+    const { response, controller } = await postChatRequest(params, {
+      label: 'OpenAI-compatible API request',
+      responseLabel: 'OpenAI-compatible API response',
     });
 
     const data = await readResponseJsonWithTimeout<{
@@ -75,23 +93,11 @@ export class OpenAICompatibleProvider implements Provider {
   }
 
   async *completeStream(params: ChatParams): AsyncIterable<ProviderStreamChunk> {
-    const { apiKey, baseUrl } = params;
-    const controller = new AbortController();
-
-    const url = `${trimTrailingSlashes(baseUrl)}/chat/completions`;
-
-    const response = await postJsonWithTimeout(
-      url,
-      buildHeaders(apiKey),
-      buildOpenAiRequestBody(params, { stream: true }),
-      {
-        label: 'OpenAI-compatible streaming request',
-        responseLabel: 'OpenAI-compatible streaming response',
-        errorPrefix: 'OpenAI-compatible API error',
-        controller,
-        signal: params.signal,
-      },
-    );
+    const { response, controller } = await postChatRequest(params, {
+      stream: true,
+      label: 'OpenAI-compatible streaming request',
+      responseLabel: 'OpenAI-compatible streaming response',
+    });
 
     let reasoning = '';
     let hasVisibleContent = false;
