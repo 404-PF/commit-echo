@@ -128,12 +128,14 @@ function applyProviderChange(config: Config, provider: Config['provider']): Conf
   if (provider === CUSTOM_PROVIDER_KEY) {
     return {
       ...nextConfig,
+      model: '',
       apiKey: undefined,
     };
   }
 
   return {
     ...nextConfig,
+    model: '',
     baseUrl: undefined,
     apiKey: undefined,
   };

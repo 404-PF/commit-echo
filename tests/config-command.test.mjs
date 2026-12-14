@@ -388,6 +388,7 @@ test('config set clears the API key when switching providers and uses the new pr
 
     assert.equal(config.provider, 'anthropic');
     assert.equal(config.apiKey, undefined);
+    assert.equal(config.model, '');
 
     const original = process.env.ANTHROPIC_API_KEY;
     process.env.ANTHROPIC_API_KEY = 'sk-anthropic';
