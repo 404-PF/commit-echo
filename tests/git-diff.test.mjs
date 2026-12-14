@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -19,7 +18,6 @@ import {
   getBranchName,
   getHeadHash,
   getLastCommitMessage,
-  getRepoRoot,
   getStagedDiff,
   getUnstagedDiff,
   hasCommits,
@@ -489,35 +487,6 @@ test("commit passes the message to git through stdin", () => {
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].args, ["commit", "-F", "-"]);
   assert.equal(calls[0].input, "test: message\n\nbody text");
-});
-
-test("getRepoRoot returns the absolute path of the repository root", () => {
-  const repoDir = initRepo();
-  const nestedDir = join(repoDir, "src", "nested");
-
-  try {
-    mkdirSync(nestedDir, { recursive: true });
-
-    assert.equal(existsSync(nestedDir), true);
-
-    withCwd(nestedDir, () => {
-      assert.equal(getRepoRoot(), repoDir);
-    });
-  } finally {
-    rmSync(repoDir, { recursive: true, force: true });
-  }
-});
-
-test("getRepoRoot throws outside a git repo", () => {
-  const dir = createTempDir();
-
-  try {
-    withCwd(dir, () => {
-      assert.throws(() => getRepoRoot());
-    });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test("getBranchName returns the current branch name", () => {

@@ -10,7 +10,6 @@ export {
   CUSTOM_API_KEY_ENV,
   CUSTOM_PROVIDER_KEY,
   getProviderInfo,
-  getProviderNames,
 } from './registry.js';
 
 export function getValidProviderKeys(): string {

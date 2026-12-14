@@ -499,10 +499,6 @@ export function rollbackHead(
   }
 }
 
-export function getRepoRoot(): string {
-  return normalize(runGitSync(['rev-parse', '--show-toplevel']).trim());
-}
-
 function readGitOutputOr(args: string[], fallback: string, cwd: string, stdio?: 'pipe'): string {
   try {
     return runGitSync(args, { cwd, env: getGitEnv(), stdio }).trim();
