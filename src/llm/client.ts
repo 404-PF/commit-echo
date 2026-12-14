@@ -35,7 +35,7 @@ export function assertApiKeyAvailable(config: Config): string {
 }
 
 export function assertModelConfigured(config: Config): void {
-  if (!config.model) {
+  if (!config.model?.trim()) {
     throw new Error(
       'No model configured. Run commit-echo init, pass --model, set COMMIT_ECHO_MODEL, or run `commit-echo config set model <name>`.',
     );

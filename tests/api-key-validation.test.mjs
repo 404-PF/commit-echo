@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { assertApiKeyAvailable } from '../dist/llm/client.js';
+import { assertApiKeyAvailable, assertModelConfigured } from '../dist/llm/client.js';
 
 const openAIConfig = {
   provider: 'openai',
@@ -116,4 +116,10 @@ test('assertApiKeyAvailable raises a clear error for custom providers without a 
       process.env.CUSTOM_API_KEY = original;
     }
   }
+});
+
+test('assertModelConfigured rejects missing or whitespace-only models', () => {
+  assert.throws(() => assertModelConfigured({ ...openAIConfig, model: '' }), /No model configured/);
+  assert.throws(() => assertModelConfigured({ ...openAIConfig, model: '   ' }), /No model configured/);
+  assert.doesNotThrow(() => assertModelConfigured(openAIConfig));
 });
