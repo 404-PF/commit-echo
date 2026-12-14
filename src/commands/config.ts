@@ -121,19 +121,21 @@ function updateConfigField<K extends ConfigSetKey>(config: Config, key: K, value
 
 function applyProviderChange(config: Config, provider: Config['provider']): Config {
   const nextConfig = updateConfigField(config, 'provider', provider);
-  if (config.provider === provider) {
+  if (config.provider.trim() === provider) {
     return nextConfig;
   }
 
   if (provider === CUSTOM_PROVIDER_KEY) {
     return {
       ...nextConfig,
+      model: '',
       apiKey: undefined,
     };
   }
 
   return {
     ...nextConfig,
+    model: '',
     baseUrl: undefined,
     apiKey: undefined,
   };
