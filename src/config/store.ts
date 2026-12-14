@@ -152,7 +152,7 @@ async function readConfigFile(): Promise<Partial<Config>> {
   return parsed as Partial<Config>;
 }
 
-function normalizeRawConfig(parsed: Partial<Config>, configPath: string): Partial<Config> {
+function normalizeStringConfigFields(parsed: Partial<Config>, configPath: string): Partial<Config> {
   return {
     ...parsed,
     provider: readStringConfigValue(parsed.provider, 'provider', configPath),
@@ -162,15 +162,26 @@ function normalizeRawConfig(parsed: Partial<Config>, configPath: string): Partia
     systemPromptTemplate: readStringConfigValue(parsed.systemPromptTemplate, 'systemPromptTemplate', configPath),
     userPromptTemplate: readStringConfigValue(parsed.userPromptTemplate, 'userPromptTemplate', configPath),
     templatePath: readStringConfigValue(parsed.templatePath, 'templatePath', configPath),
-    historySize: readPositiveIntegerConfigValue(parsed.historySize, 'historySize', configPath),
-    maxDiffSize: readPositiveIntegerConfigValue(parsed.maxDiffSize, 'maxDiffSize', configPath),
   };
 }
 
 export async function loadRawConfig(): Promise<Partial<Config>> {
   const configPath = getConfigPath();
   const parsed = await readConfigFile();
-  return normalizeRawConfig(parsed, configPath);
+  return {
+    ...normalizeStringConfigFields(parsed, configPath),
+    historySize: readPositiveIntegerConfigValue(parsed.historySize, 'historySize', configPath),
+    maxDiffSize: readPositiveIntegerConfigValue(parsed.maxDiffSize, 'maxDiffSize', configPath),
+  };
+}
+
+/**
+ * Loads the file for `config set`. Numeric fields are returned as stored, even if invalid,
+ * so an unrelated key can be updated and a malformed `historySize`/`maxDiffSize` can be repaired.
+ */
+export async function loadRawConfigForUpdate(): Promise<Partial<Config>> {
+  const parsed = await readConfigFile();
+  return normalizeStringConfigFields(parsed, getConfigPath());
 }
 
 const configCache = new Map<string, Promise<Config>>();
@@ -295,7 +306,7 @@ export function loadConfig(): Promise<Config> {
   // removes it and cannot be re-populated by a stale completed load, since we
   // never re-insert the resolved value after awaiting.
   const loadPromise = (async (): Promise<Config> => {
-    const parsed = withConfigDefaults(normalizeRawConfig(await readConfigFile(), configPath));
+    const parsed = withConfigDefaults(await loadRawConfig());
     return applyEnvOverrides(parsed);
   })();
 
