@@ -121,7 +121,7 @@ function updateConfigField<K extends ConfigSetKey>(config: Config, key: K, value
 
 function applyProviderChange(config: Config, provider: Config['provider']): Config {
   const nextConfig = updateConfigField(config, 'provider', provider);
-  if (config.provider === provider) {
+  if (config.provider.trim() === provider) {
     return nextConfig;
   }
 

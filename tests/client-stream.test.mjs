@@ -15,6 +15,41 @@ const emptyProfile = {
   totalCommits: 0,
 };
 
+test('generateSuggestionsStream rejects an empty model before calling the provider', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return new Response('', { status: 500 });
+  };
+
+  try {
+    await assert.rejects(
+      async () => {
+        for await (const _event of generateSuggestionsStream(
+          {
+            provider: '__custom__',
+            model: '',
+            baseUrl: 'http://127.0.0.1/v1',
+            apiKey: 'test-key',
+            historySize: 5,
+            maxDiffSize: 100_000,
+          },
+          'diff --git a/file.txt b/file.txt\n',
+          emptyProfile,
+          'test-key',
+        )) {
+          // drain the stream
+        }
+      },
+      /No model configured/,
+    );
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('generateSuggestionsStream yields reasoning separately from visible content', async () => {
   const originalFetch = globalThis.fetch;
 

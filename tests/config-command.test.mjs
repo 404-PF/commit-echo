@@ -447,6 +447,19 @@ test('config set preserves baseUrl when switching to custom provider', async () 
 
     assert.equal(config.provider, '__custom__');
     assert.equal(config.baseUrl, 'https://custom.example.test/v1');
+    assert.equal(config.model, '');
+  });
+});
+
+test('config set keeps the model when the stored provider only differs by whitespace', async () => {
+  await withTempHome(async (homeDir) => {
+    writeConfig(homeDir, { provider: ' openai ', model: 'gpt-4o' });
+
+    await runConfigWithArgs(homeDir, ['set', 'provider', 'openai']);
+    const config = readConfig(homeDir);
+
+    assert.equal(config.provider, 'openai');
+    assert.equal(config.model, 'gpt-4o');
   });
 });
 

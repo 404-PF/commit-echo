@@ -34,6 +34,14 @@ export function assertApiKeyAvailable(config: Config): string {
   return apiKey;
 }
 
+export function assertModelConfigured(config: Config): void {
+  if (!config.model) {
+    throw new Error(
+      'No model configured. Run commit-echo init, pass --model, set COMMIT_ECHO_MODEL, or run `commit-echo config set model <name>`.',
+    );
+  }
+}
+
 const SUGGESTION_TEMPERATURE = DEFAULT_CHAT_TEMPERATURE;
 const SUGGESTION_MAX_TOKENS = DEFAULT_CHAT_MAX_TOKENS;
 
@@ -66,6 +74,7 @@ async function prepareSuggestionRequest(
 
   const [systemPrompt, userPrompt] = await resolvePrompts(profile, vars, config);
 
+  assertModelConfigured(config);
   const apiKey = apiKeyParam ?? assertApiKeyAvailable(config);
 
   return {
@@ -183,6 +192,7 @@ export async function* generateSuggestionsStream(
 }
 
 export async function testConnection(config: Config): Promise<string> {
+  assertModelConfigured(config);
   const apiKey = assertApiKeyAvailable(config);
 
   const result = await complete(config.provider, config.baseUrl, {
