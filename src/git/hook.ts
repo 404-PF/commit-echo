@@ -599,11 +599,6 @@ export async function installCommitHooks(cliPath = process.argv[1] ?? 'dist/inde
   return { prepareCommitMsgPath: prepareCommitMsg.path, postCommitPath: postCommit.path };
 }
 
-export async function installPrepareCommitMsgHook(cliPath = process.argv[1] ?? 'dist/index.js'): Promise<string> {
-  const { prepareCommitMsgPath } = await installCommitHooks(cliPath);
-  return prepareCommitMsgPath;
-}
-
 export async function uninstallCommitHooks(): Promise<UninstalledCommitHooks> {
   checkGitRepo();
 

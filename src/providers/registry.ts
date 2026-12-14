@@ -117,7 +117,3 @@ export const BUILTIN_PROVIDERS: ProviderInfo[] = [
 export function getProviderInfo(key: string): ProviderInfo | undefined {
   return BUILTIN_PROVIDERS.find((p) => p.key === key);
 }
-
-export function getProviderNames(): string[] {
-  return BUILTIN_PROVIDERS.map((p) => p.name);
-}

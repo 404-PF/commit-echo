@@ -25,7 +25,6 @@ import {
   buildPrepareCommitMsgHookScript,
   getStagedDiffForPrepareHook,
   installCommitHooks,
-  installPrepareCommitMsgHook,
   uninstallCommitHooks,
   runPostCommitHook,
   runPrepareCommitMsgHook,
@@ -220,12 +219,12 @@ ${buildPrepareCommitMsgHookScript(cliPath)}
   },
 );
 
-test('installPrepareCommitMsgHook writes a managed hook file inside the current repository', async () => {
+test('installCommitHooks writes a managed hook file inside the current repository', async () => {
   const repoDir = initRepo();
 
   try {
     await withCwdAsync(repoDir, async () => {
-      const resolvedHookPath = await installPrepareCommitMsgHook(join(repoDir, 'dist', 'index.js'));
+      const { prepareCommitMsgPath: resolvedHookPath } = await installCommitHooks(join(repoDir, 'dist', 'index.js'));
       assert.ok(existsSync(resolvedHookPath));
       assert.equal(isAbsolute(resolvedHookPath), true);
       assert.equal(resolvedHookPath, realpathSync(join(repoDir, '.git', 'hooks', 'prepare-commit-msg')));

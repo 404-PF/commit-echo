@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BUILTIN_PROVIDERS, getProviderInfo, getProviderNames } from '../../dist/providers/registry.js';
+import { BUILTIN_PROVIDERS, getProviderInfo } from '../../dist/providers/registry.js';
 
 test('getProviderInfo returns built-in OpenAI metadata', () => {
   assert.strictEqual(getProviderInfo('openai')?.key, 'openai');
@@ -12,8 +12,8 @@ test('getProviderInfo returns undefined for unknown providers', () => {
   assert.strictEqual(getProviderInfo('nonexistent'), undefined);
 });
 
-test('getProviderNames includes OpenAI', () => {
-  assert.ok(getProviderNames().includes('OpenAI'));
+test('BUILTIN_PROVIDERS includes OpenAI by name', () => {
+  assert.ok(BUILTIN_PROVIDERS.some((p) => p.name === 'OpenAI'));
 });
 
 test('getProviderInfo returns built-in OpenRouter metadata', () => {

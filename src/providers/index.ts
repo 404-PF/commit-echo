@@ -5,13 +5,7 @@ import { CohereProvider } from './cohere.js';
 import { ExampleProvider } from './example.js';
 import { BUILTIN_PROVIDERS, CUSTOM_PROVIDER_KEY, getProviderInfo } from './registry.js';
 
-export {
-  BUILTIN_PROVIDERS,
-  CUSTOM_API_KEY_ENV,
-  CUSTOM_PROVIDER_KEY,
-  getProviderInfo,
-  getProviderNames,
-} from './registry.js';
+export { BUILTIN_PROVIDERS, CUSTOM_API_KEY_ENV, CUSTOM_PROVIDER_KEY, getProviderInfo } from './registry.js';
 
 export function getValidProviderKeys(): string {
   return [...BUILTIN_PROVIDERS.map((provider) => provider.key), CUSTOM_PROVIDER_KEY].join(', ');
