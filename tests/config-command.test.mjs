@@ -339,6 +339,26 @@ test('config set rejects invalid numeric values', async () => {
   });
 });
 
+test('config set repairs an invalid historySize in the config file', async () => {
+  await withTempHome(async (homeDir) => {
+    writeConfig(homeDir, { historySize: 0 });
+
+    await runConfigWithArgs(homeDir, ['set', 'historySize', '50']);
+
+    assert.equal(readConfig(homeDir).historySize, 50);
+  });
+});
+
+test('config set updates unrelated keys while historySize is invalid', async () => {
+  await withTempHome(async (homeDir) => {
+    writeConfig(homeDir, { historySize: 0 });
+
+    await runConfigWithArgs(homeDir, ['set', 'model', 'gpt-4.1']);
+
+    assert.equal(readConfig(homeDir).model, 'gpt-4.1');
+  });
+});
+
 test('config set rejects unknown provider keys and lists valid options', async () => {
   await withTempHome(async (homeDir) => {
     writeConfig(homeDir);

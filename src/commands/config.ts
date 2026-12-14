@@ -7,7 +7,7 @@ import {
   envValue,
   getBaseUrlError,
   loadConfig,
-  loadRawConfig,
+  loadRawConfigForUpdate,
   parsePositiveInteger,
   saveConfig,
   withConfigDefaults,
@@ -268,7 +268,7 @@ export async function configSetCommand(key: string, value: string): Promise<void
     return;
   }
 
-  const nextConfig = withConfigDefaults(await loadRawConfig());
+  const nextConfig = withConfigDefaults(await loadRawConfigForUpdate());
 
   let updatedConfig: Config;
   try {
