@@ -84,6 +84,8 @@ export function substituteTemplateVars(template: string, vars: TemplateVars): st
   );
 }
 
+const SEPARATOR = '---';
+
 /**
  * Strip stray `---` separator markers from a template part.
  * Used to keep separator markers out of the LLM input when a template side is
@@ -95,16 +97,69 @@ export function substituteTemplateVars(template: string, vars: TemplateVars): st
  */
 function stripSeparatorMarkers(part: string, preserveLeading = false): string {
   let result = part.trim();
-  while (result === '---' || (!preserveLeading && result.startsWith('---\n')) || result.endsWith('\n---')) {
-    if (result === '---') {
+  while (
+    result === SEPARATOR ||
+    (!preserveLeading && result.startsWith(`${SEPARATOR}\n`)) ||
+    result.endsWith(`\n${SEPARATOR}`)
+  ) {
+    if (result === SEPARATOR) {
       result = '';
-    } else if (!preserveLeading && result.startsWith('---\n')) {
-      result = result.slice(4).trim();
+    } else if (!preserveLeading && result.startsWith(`${SEPARATOR}\n`)) {
+      result = result.slice(SEPARATOR.length + 1).trim();
     } else {
-      result = result.slice(0, -4).trim();
+      result = result.slice(0, -(SEPARATOR.length + 1)).trim();
     }
   }
   return result;
+}
+
+/**
+ * Split raw template file content into system and user templates.
+ * Pure: performs no I/O.
+ */
+export function parseTemplateContent(raw: string): { systemTemplate?: string; userTemplate?: string } {
+  const content = raw.replace(/\r\n?/g, '\n').trim();
+
+  // A bare or leading marker marks an empty system side. Consume it before
+  // searching for the real separator so a leading marker cannot leak into
+  // the system prompt.
+  if (content === SEPARATOR) {
+    return { systemTemplate: undefined, userTemplate: undefined };
+  }
+
+  let body = content;
+  let hadLeadingSeparator = false;
+  if (body.startsWith(`${SEPARATOR}\n`)) {
+    body = body.slice(SEPARATOR.length + 1);
+    hadLeadingSeparator = true;
+  }
+
+  // Middle separator: "system\n---\nuser"
+  const separatorIndex = body.indexOf(`\n${SEPARATOR}\n`);
+  if (separatorIndex !== -1) {
+    return {
+      systemTemplate: body.slice(0, separatorIndex).trim() || undefined,
+      // A leading marker after a real separator is legitimate user content;
+      // only strip bare or trailing markers here.
+      userTemplate: stripSeparatorMarkers(body.slice(separatorIndex + SEPARATOR.length + 2), true) || undefined,
+    };
+  }
+
+  // Trailing separator: "system\n---"
+  if (body.endsWith(`\n${SEPARATOR}`)) {
+    return {
+      systemTemplate: body.slice(0, -(SEPARATOR.length + 1)).trim() || undefined,
+      userTemplate: undefined,
+    };
+  }
+
+  // A leading separator with no other separator: the rest is the user prompt.
+  if (hadLeadingSeparator) {
+    return { systemTemplate: undefined, userTemplate: stripSeparatorMarkers(body) || undefined };
+  }
+
+  // No separator: the whole file is the system prompt.
+  return { systemTemplate: content };
 }
 
 /**
@@ -122,49 +177,7 @@ export async function loadTemplateFile(
     const msg = getErrorMessage(err);
     throw new Error(`Failed to read template file "${templatePath}": ${msg}`);
   }
-
-  const content = raw.replace(/\r\n?/g, '\n').trim();
-
-  // A bare or leading "---" marks an empty system side. Consume it before
-  // searching for the real separator so a leading marker cannot leak into
-  // the system prompt.
-  if (content === '---') {
-    return { systemTemplate: undefined, userTemplate: undefined };
-  }
-
-  let body = content;
-  let hadLeadingSeparator = false;
-  if (body.startsWith('---\n')) {
-    body = body.slice(4); // drop the leading "---\n"
-    hadLeadingSeparator = true;
-  }
-
-  // Middle separator: "system\n---\nuser"
-  const separatorIndex = body.indexOf('\n---\n');
-  if (separatorIndex !== -1) {
-    return {
-      systemTemplate: body.slice(0, separatorIndex).trim() || undefined,
-      // A leading "---" after a real separator is legitimate user content;
-      // only strip bare or trailing markers here.
-      userTemplate: stripSeparatorMarkers(body.slice(separatorIndex + 5), true) || undefined,
-    };
-  }
-
-  // Trailing separator: "system\n---"
-  if (body.endsWith('\n---')) {
-    return {
-      systemTemplate: body.slice(0, -4).trim() || undefined,
-      userTemplate: undefined,
-    };
-  }
-
-  // A leading separator with no other separator: the rest is the user prompt.
-  if (hadLeadingSeparator) {
-    return { systemTemplate: undefined, userTemplate: stripSeparatorMarkers(body) || undefined };
-  }
-
-  // No separator: the whole file is the system prompt.
-  return { systemTemplate: content };
+  return parseTemplateContent(raw);
 }
 
 /**
