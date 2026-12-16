@@ -384,16 +384,49 @@ function toParsedSuggestion(current: { message: string; bodyLines: string[] }): 
   };
 }
 
-const ANSI_SEQUENCE_PATTERN = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g;
+const ESC = 0x1b;
+const BEL = 0x07;
+const BACKSLASH = 0x5c;
+
+function inRange(code: number, lo: number, hi: number): boolean {
+  return code >= lo && code <= hi;
+}
+
 function isControlCode(code: number): boolean {
-  return code <= 0x08 || (code >= 0x0b && code <= 0x1f) || (code >= 0x7f && code <= 0x9f);
+  return code <= 0x08 || inRange(code, 0x0b, 0x1f) || inRange(code, 0x7f, 0x9f);
+}
+
+function ansiSequenceEnd(text: string, start: number): number {
+  if (text.charCodeAt(start) !== ESC) return start;
+  const introducer = text[start + 1];
+  let j = start + 2;
+  if (introducer === '[') {
+    while (j < text.length && inRange(text.charCodeAt(j), 0x30, 0x3f)) j++;
+    while (j < text.length && inRange(text.charCodeAt(j), 0x20, 0x2f)) j++;
+    return j < text.length && inRange(text.charCodeAt(j), 0x40, 0x7e) ? j + 1 : start;
+  }
+  if (introducer === ']') {
+    while (j < text.length) {
+      const code = text.charCodeAt(j);
+      if (code === BEL) return j + 1;
+      if (code === ESC) return text.charCodeAt(j + 1) === BACKSLASH ? j + 2 : start;
+      j++;
+    }
+  }
+  return start;
 }
 
 export function sanitizeModelOutput(text: string): string {
-  const stripped = text.replace(ANSI_SEQUENCE_PATTERN, '');
   let result = '';
-  for (const char of stripped) {
-    if (!isControlCode(char.codePointAt(0)!)) result += char;
+  let i = 0;
+  while (i < text.length) {
+    const end = ansiSequenceEnd(text, i);
+    if (end > i) {
+      i = end;
+      continue;
+    }
+    if (!isControlCode(text.charCodeAt(i))) result += text[i];
+    i++;
   }
   return result;
 }
