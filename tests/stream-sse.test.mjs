@@ -219,6 +219,22 @@ test('parseOpenAiSseLine ignores empty data payloads', () => {
   assert.deepEqual(parseOpenAiSseLine('data:   '), {});
 });
 
+test('parseOpenAiSseLine falls back to a generic error for non-string or control-only messages', () => {
+  assert.deepEqual(parseOpenAiSseLine('data: {"error":{"message":42}}'), {
+    error: 'OpenAI-compatible provider returned an error',
+  });
+  assert.deepEqual(parseOpenAiSseLine('data: {"error":{"message":"\\u001b[0m"}}'), {
+    error: 'OpenAI-compatible provider returned an error',
+  });
+});
+
+test('parseAnthropicSseLine falls back to a generic error for non-string messages', () => {
+  const state = { currentEvent: 'error' };
+  assert.throws(() => parseAnthropicSseLine('data: {"error":{"message":{"x":1}}}', state), {
+    message: 'Anthropic streaming error',
+  });
+});
+
 test('parseOpenAiSseLine extracts reasoning content separately', () => {
   const result = parseOpenAiSseLine(
     'data: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}',

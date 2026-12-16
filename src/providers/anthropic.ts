@@ -9,7 +9,7 @@ import {
   readResponseJsonWithTimeout,
   splitSystemMessages,
 } from './request.js';
-import { parseAnthropicSseLine, streamSseResponse } from './sse.js';
+import { MAX_SSE_LINE_LENGTH, parseAnthropicSseLine, streamSseResponse } from './sse.js';
 import { buildEndpoint } from '../utils/url.js';
 
 function buildAnthropicHeaders(apiKey: string): Record<string, string> {
@@ -109,6 +109,7 @@ export class AnthropicProvider implements Provider {
       controller,
       timeoutMs: DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
       label: 'Anthropic streaming request',
+      maxLineLength: MAX_SSE_LINE_LENGTH,
     });
   }
 

@@ -8,6 +8,8 @@ export type AnthropicSseState = {
 
 export const SSE_STREAM_END = Symbol('SSE_STREAM_END');
 
+export const MAX_SSE_LINE_LENGTH = 1024 * 1024;
+
 export type SseLineParser = (
   line: string,
 ) => ProviderStreamChunk | (ProviderStreamChunk | typeof SSE_STREAM_END)[] | typeof SSE_STREAM_END | null;
@@ -134,7 +136,8 @@ export function parseOpenAiSseLine(line: string): {
   };
 
   if (data.error?.message) {
-    return { error: sanitizeModelOutput(data.error.message) };
+    const message = typeof data.error.message === 'string' ? sanitizeModelOutput(data.error.message) : '';
+    return { error: message || 'OpenAI-compatible provider returned an error' };
   }
 
   assertOutputNotTruncated(data.choices?.[0]?.finish_reason);
@@ -205,12 +208,14 @@ export function parseAnthropicSseLine(
   if (state.currentEvent === 'error') {
     let message = 'Anthropic streaming error';
     try {
-      const parsed = JSON.parse(payload) as { error?: { message?: string } };
-      if (parsed.error?.message) message = parsed.error.message;
+      const parsed = JSON.parse(payload) as { error?: { message?: unknown } };
+      if (typeof parsed.error?.message === 'string') {
+        message = sanitizeModelOutput(parsed.error.message) || message;
+      }
     } catch {
       // Use default message
     }
-    throw new Error(sanitizeModelOutput(message));
+    throw new Error(message);
   }
 
   if (state.currentEvent === 'message_delta') {

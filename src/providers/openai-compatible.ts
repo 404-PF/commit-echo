@@ -8,11 +8,10 @@ import {
   postJsonWithTimeout,
   readResponseJsonWithTimeout,
 } from './request.js';
-import { parseOpenAiSseLine, streamSseResponse, SSE_STREAM_END } from './sse.js';
+import { MAX_SSE_LINE_LENGTH, parseOpenAiSseLine, streamSseResponse, SSE_STREAM_END } from './sse.js';
 import { buildEndpoint } from '../utils/url.js';
 
 const MAX_BUFFERED_REASONING_CHARS = 1024 * 1024;
-const MAX_SSE_LINE_LENGTH = 1024 * 1024;
 
 function buildHeaders(apiKey: string): Record<string, string> {
   const headers: Record<string, string> = {
