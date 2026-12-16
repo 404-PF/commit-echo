@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createModelOutputSanitizer, parseSuggestions } from '../dist/llm/prompt.js';
+import { createModelOutputSanitizer, parseSuggestions, sanitizeModelOutput } from '../dist/llm/prompt.js';
 
 test('streaming sanitizer holds escape sequences split across chunks', () => {
   const sanitizer = createModelOutputSanitizer();
@@ -9,6 +9,63 @@ test('streaming sanitizer holds escape sequences split across chunks', () => {
   assert.equal(out.join(''), 'feat: ared');
   assert.equal(sanitizer.push('\x1b'), '');
   assert.equal(sanitizer.flush(), '');
+});
+
+test('streaming sanitizer holds ESC at chunk end until the next chunk arrives', () => {
+  const sanitizer = createModelOutputSanitizer();
+  assert.equal(sanitizer.push('a\x1b'), 'a');
+  assert.equal(sanitizer.push('[31mb'), 'b');
+  assert.equal(sanitizer.flush(), '');
+});
+
+test('streaming sanitizer holds an unterminated OSC split across chunks', () => {
+  const sanitizer = createModelOutputSanitizer();
+  assert.equal(sanitizer.push('x\x1b]0;tit'), 'x');
+  assert.equal(sanitizer.push('le\x07y'), 'y');
+  assert.equal(sanitizer.flush(), '');
+});
+
+test('streaming sanitizer drops an OSC that never terminates', () => {
+  const sanitizer = createModelOutputSanitizer();
+  assert.equal(sanitizer.push('a\x1b]0;payload'), 'a');
+  assert.equal(sanitizer.flush(), '');
+});
+
+test('streaming sanitizer handles OSC terminated by ESC backslash split across chunks', () => {
+  const sanitizer = createModelOutputSanitizer();
+  assert.equal(sanitizer.push('\x1b]0;t\x1b'), '');
+  assert.equal(sanitizer.push('\\ok'), 'ok');
+  assert.equal(sanitizer.flush(), '');
+});
+
+test('streaming sanitizer holds an 8-bit C1 CSI split across chunks', () => {
+  const sanitizer = createModelOutputSanitizer();
+  assert.equal(sanitizer.push('a\x9b3'), 'a');
+  assert.equal(sanitizer.push('1mb'), 'b');
+  assert.equal(sanitizer.flush(), '');
+});
+
+test('streaming sanitizer holds ESC followed by an intermediate byte split across chunks', () => {
+  const sanitizer = createModelOutputSanitizer();
+  assert.equal(sanitizer.push('a\x1b('), 'a');
+  assert.equal(sanitizer.push('Bb'), 'b');
+  assert.equal(sanitizer.flush(), '');
+});
+
+test('streaming sanitizer output matches one-shot sanitizing at every split point', () => {
+  const inputs = [
+    'feat: a\x1b[31mred\x1b[0m\x07 end',
+    'x\x1b]0;title\x07y\x1b]8;;http://e\x1b\\z',
+    'p\x9b1;2mq\x9d0;t\x9cr',
+    's\x1b(Bt\x1bcu\x1b7v',
+  ];
+  for (const input of inputs) {
+    for (let k = 0; k <= input.length; k++) {
+      const sanitizer = createModelOutputSanitizer();
+      const streamed = sanitizer.push(input.slice(0, k)) + sanitizer.push(input.slice(k)) + sanitizer.flush();
+      assert.equal(streamed, sanitizeModelOutput(input), `input ${JSON.stringify(input)} split at ${k}`);
+    }
+  }
 });
 
 test('strips ANSI escape sequences and control characters from suggestions', () => {
