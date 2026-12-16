@@ -1,7 +1,72 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { fetchWithTimeout } from '../dist/providers/request.js';
+import { fetchWithTimeout, postJsonWithTimeout } from '../dist/providers/request.js';
+
+async function errorFromResponse(body, status = 400) {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(body, { status, statusText: 'Bad Request' });
+    await postJsonWithTimeout(
+      'https://example.invalid/v1',
+      {},
+      {},
+      {
+        label: 'Provider request',
+        responseLabel: 'Provider response',
+        errorPrefix: 'Provider error',
+        controller: new AbortController(),
+      },
+    );
+  } catch (error) {
+    return error.message;
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  throw new Error('expected request to fail');
+}
+
+test('caps provider error bodies by bytes, not characters', async () => {
+  const message = await errorFromResponse('é'.repeat(3000));
+  assert.equal(message, `Provider error (400): ${'é'.repeat(2048)}`);
+});
+
+test('stops reading provider error bodies once the byte cap is reached', async () => {
+  let pulls = 0;
+  const endless = new ReadableStream({
+    pull(controller) {
+      pulls++;
+      controller.enqueue(new TextEncoder().encode('x'.repeat(1024)));
+    },
+  });
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(endless, { status: 500, statusText: 'Server Error' });
+    await assert.rejects(
+      postJsonWithTimeout(
+        'https://example.invalid/v1',
+        {},
+        {},
+        {
+          label: 'Provider request',
+          responseLabel: 'Provider response',
+          errorPrefix: 'Provider error',
+          controller: new AbortController(),
+        },
+      ),
+      (error) => error.message === `Provider error (500): ${'x'.repeat(4096)}`,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.ok(pulls < 10);
+});
+
+test('sanitizes control characters in provider error bodies while keeping printable text', async () => {
+  const message = await errorFromResponse('ok\u001b[31mred\u001b[0m \u0001text');
+  assert.equal(message, 'Provider error (400): okred text');
+});
+
 
 test('preserves the reason when the caller aborts a provider request', async () => {
   const originalFetch = globalThis.fetch;
