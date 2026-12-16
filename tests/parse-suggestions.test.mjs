@@ -80,6 +80,11 @@ test('strips non-CSI/OSC escape forms and 8-bit C1 sequences', () => {
   assert.deepEqual(suggestions, [{ message: 'feat: add export', body: undefined }]);
 });
 
+test('drops an unterminated escape payload from non-streamed suggestions', () => {
+  assert.deepEqual(parseSuggestions('1. fix: x\x1b[31'), [{ message: 'fix: x', body: undefined }]);
+  assert.deepEqual(parseSuggestions('1. fix: x\x1b]0;evil'), [{ message: 'fix: x', body: undefined }]);
+});
+
 test('keeps indented numbered body lines inside the current suggestion', () => {
   const suggestions = parseSuggestions(`1. feat: add profile export
    1. gather commits
