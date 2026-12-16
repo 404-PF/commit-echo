@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseSuggestions } from '../dist/llm/prompt.js';
+import { createModelOutputSanitizer, parseSuggestions } from '../dist/llm/prompt.js';
+
+test('streaming sanitizer holds escape sequences split across chunks', () => {
+  const sanitizer = createModelOutputSanitizer();
+  const out = [sanitizer.push('feat: a\x1b['), sanitizer.push('31mred'), sanitizer.push('\x07'), sanitizer.flush()];
+  assert.equal(out.join(''), 'feat: ared');
+  assert.equal(sanitizer.push('\x1b'), '');
+  assert.equal(sanitizer.flush(), '');
+});
 
 test('strips ANSI escape sequences and control characters from suggestions', () => {
   const suggestions = parseSuggestions(

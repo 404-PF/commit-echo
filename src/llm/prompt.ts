@@ -444,6 +444,68 @@ export function sanitizeModelOutput(text: string): string {
   return result;
 }
 
+function csiIsOpen(text: string, j: number): boolean {
+  while (j < text.length && inRange(text.charCodeAt(j), 0x30, 0x3f)) j++;
+  while (j < text.length && inRange(text.charCodeAt(j), 0x20, 0x2f)) j++;
+  return j === text.length;
+}
+
+function stringIsOpen(text: string, j: number): boolean {
+  while (j < text.length) {
+    const code = text.charCodeAt(j);
+    if (code === BEL || code === C1_ST) return false;
+    if (code === ESC) return j + 1 === text.length;
+    j++;
+  }
+  return true;
+}
+
+function ansiSequenceIsOpen(text: string, start: number): boolean {
+  const code = text.charCodeAt(start);
+  if (code === C1_CSI) return csiIsOpen(text, start + 1);
+  if (code === C1_OSC) return stringIsOpen(text, start + 1);
+  if (code !== ESC) return false;
+  const introducer = text[start + 1];
+  if (introducer === undefined) return true;
+  if (introducer === '[') return csiIsOpen(text, start + 2);
+  if (']PX^_'.includes(introducer)) return stringIsOpen(text, start + 2);
+  let j = start + 1;
+  while (j < text.length && inRange(text.charCodeAt(j), 0x20, 0x2f)) j++;
+  return j === text.length;
+}
+
+function openAnsiSequenceStart(text: string): number {
+  let i = 0;
+  while (i < text.length) {
+    const end = ansiSequenceEnd(text, i);
+    if (end > i) {
+      i = end;
+      continue;
+    }
+    const code = text.charCodeAt(i);
+    if ((code === ESC || code === C1_CSI || code === C1_OSC) && ansiSequenceIsOpen(text, i)) return i;
+    i++;
+  }
+  return text.length;
+}
+
+export function createModelOutputSanitizer(): { push(text: string): string; flush(): string } {
+  let pending = '';
+  return {
+    push(text: string): string {
+      const combined = pending + text;
+      const cut = openAnsiSequenceStart(combined);
+      pending = combined.slice(cut);
+      return sanitizeModelOutput(combined.slice(0, cut));
+    },
+    flush(): string {
+      const rest = pending;
+      pending = '';
+      return sanitizeModelOutput(rest);
+    },
+  };
+}
+
 export function parseSuggestions(rawContent: string, count: number = 3): { message: string; body?: string }[] {
   const content = sanitizeModelOutput(rawContent);
   const suggestions: { message: string; body?: string }[] = [];
