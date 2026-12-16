@@ -228,6 +228,16 @@ test('parseOpenAiSseLine falls back to a generic error for non-string or control
   });
 });
 
+test('parseOpenAiSseLine bounds huge error messages before sanitizing them', () => {
+  const started = Date.now();
+  assert.deepEqual(parseOpenAiSseLine(`data: {"error":{"message":"${'\\u009d'.repeat(128000)}"}}`), {
+    error: 'OpenAI-compatible provider returned an error',
+  });
+  assert.ok(Date.now() - started < 2000);
+  const long = parseOpenAiSseLine(`data: {"error":{"message":"${'a'.repeat(10000)}"}}`);
+  assert.equal(long.error.length, 4096);
+});
+
 test('parseAnthropicSseLine falls back to a generic error for non-string messages', () => {
   const state = { currentEvent: 'error' };
   assert.throws(() => parseAnthropicSseLine('data: {"error":{"message":{"x":1}}}', state), {

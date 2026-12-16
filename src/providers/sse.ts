@@ -10,6 +10,12 @@ export const SSE_STREAM_END = Symbol('SSE_STREAM_END');
 
 export const MAX_SSE_LINE_LENGTH = 1024 * 1024;
 
+const MAX_ERROR_MESSAGE_CHARS = 4096;
+
+function sanitizeErrorMessage(message: string): string {
+  return sanitizeModelOutput(message.slice(0, MAX_ERROR_MESSAGE_CHARS));
+}
+
 export type SseLineParser = (
   line: string,
 ) => ProviderStreamChunk | (ProviderStreamChunk | typeof SSE_STREAM_END)[] | typeof SSE_STREAM_END | null;
@@ -136,7 +142,7 @@ export function parseOpenAiSseLine(line: string): {
   };
 
   if (data.error?.message) {
-    const message = typeof data.error.message === 'string' ? sanitizeModelOutput(data.error.message) : '';
+    const message = typeof data.error.message === 'string' ? sanitizeErrorMessage(data.error.message) : '';
     return { error: message || 'OpenAI-compatible provider returned an error' };
   }
 
@@ -210,7 +216,7 @@ export function parseAnthropicSseLine(
     try {
       const parsed = JSON.parse(payload) as { error?: { message?: unknown } };
       if (typeof parsed.error?.message === 'string') {
-        message = sanitizeModelOutput(parsed.error.message) || message;
+        message = sanitizeErrorMessage(parsed.error.message) || message;
       }
     } catch {
       // Use default message
