@@ -1,4 +1,5 @@
 import type { ProviderStreamChunk } from '../types.js';
+import { sanitizeModelOutput } from '../llm/prompt.js';
 import { assertOutputNotTruncated } from './request.js';
 
 export type AnthropicSseState = {
@@ -133,7 +134,7 @@ export function parseOpenAiSseLine(line: string): {
   };
 
   if (data.error?.message) {
-    return { error: data.error.message };
+    return { error: sanitizeModelOutput(data.error.message) };
   }
 
   assertOutputNotTruncated(data.choices?.[0]?.finish_reason);
@@ -209,7 +210,7 @@ export function parseAnthropicSseLine(
     } catch {
       // Use default message
     }
-    throw new Error(message);
+    throw new Error(sanitizeModelOutput(message));
   }
 
   if (state.currentEvent === 'message_delta') {

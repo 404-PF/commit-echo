@@ -1,6 +1,8 @@
 import type { ChatMessage } from '../types.js';
+import { sanitizeModelOutput } from '../llm/prompt.js';
 
 export const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS = 30_000;
+export const MAX_ERROR_BODY_BYTES = 4096;
 export const DEFAULT_CHAT_TEMPERATURE = 0.7;
 export const DEFAULT_CHAT_MAX_TOKENS = 1024;
 
@@ -192,7 +194,9 @@ export async function postJsonWithTimeout(
   );
 
   if (!response.ok) {
-    const errorBody = await readErrorBodyWithTimeout(response, options.controller, options.responseLabel);
+    const errorBody = sanitizeModelOutput(
+      await readErrorBodyWithTimeout(response, options.controller, options.responseLabel),
+    ).trim();
     throw new Error(`${options.errorPrefix} (${response.status}): ${errorBody || response.statusText}`);
   }
 
@@ -204,6 +208,7 @@ export async function readResponseTextWithTimeout(
   controller: AbortController,
   label: string,
   timeoutMs = DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+  maxBytes = Infinity,
 ): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) {
@@ -221,12 +226,19 @@ export async function readResponseTextWithTimeout(
   try {
     const decoder = new TextDecoder();
     let text = '';
+    let bytesRead = 0;
 
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
-        text += decoder.decode(value, { stream: true });
+        const chunk = value.subarray(0, Math.max(0, maxBytes - bytesRead));
+        bytesRead += chunk.byteLength;
+        text += decoder.decode(chunk, { stream: true });
+        if (bytesRead >= maxBytes) {
+          void reader.cancel().catch(() => undefined);
+          break;
+        }
       }
       if (timedOut) {
         throw timeoutError();
@@ -256,7 +268,13 @@ export async function readErrorBodyWithTimeout(
   label: string,
 ): Promise<string> {
   try {
-    return await readResponseTextWithTimeout(response, controller, label);
+    return await readResponseTextWithTimeout(
+      response,
+      controller,
+      label,
+      DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+      MAX_ERROR_BODY_BYTES,
+    );
   } catch (error) {
     if (error instanceof ProviderResponseTimeoutError) {
       throw error;
