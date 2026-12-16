@@ -409,7 +409,10 @@ function stringEnd(text: string, j: number, start: number): number {
   while (j < text.length) {
     const code = text.charCodeAt(j);
     if (code === BEL || code === C1_ST) return j + 1;
-    if (code === ESC) return text.charCodeAt(j + 1) === BACKSLASH ? j + 2 : start;
+    if (code === ESC) {
+      if (j + 1 >= text.length) return start;
+      return text.charCodeAt(j + 1) === BACKSLASH ? j + 2 : j;
+    }
     j++;
   }
   return start;
@@ -499,9 +502,9 @@ export function createModelOutputSanitizer(): { push(text: string): string; flus
       return sanitizeModelOutput(combined.slice(0, cut));
     },
     flush(): string {
-      const rest = pending;
+      // Pending text is always an unterminated escape sequence; drop it instead of leaking its payload.
       pending = '';
-      return sanitizeModelOutput(rest);
+      return '';
     },
   };
 }
