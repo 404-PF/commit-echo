@@ -376,7 +376,10 @@ test('installCommitHooks preserves and restores symlink hooks', { skip: process.
 
       rmSync(hookPath);
       symlinkSync(replacementTargetPath, hookPath, 'file');
-      await assert.rejects(installCommitHooks(join(repoDir, 'dist', 'index.js')), /Refusing to reinstall over replaced hook/);
+      await assert.rejects(
+        installCommitHooks(join(repoDir, 'dist', 'index.js')),
+        /Refusing to reinstall over replaced hook/,
+      );
 
       assert.equal(readFileSync(replacementTargetPath, 'utf-8'), replacement);
       assert.equal(lstatSync(backupPath).isSymbolicLink(), true);
@@ -1340,8 +1343,13 @@ test('runPrepareCommitMsgHook reports when rolling back a late message write fai
 
   try {
     let warning = '';
+    let releaseWrite;
+    let signalWriteStarted;
+    const writeStarted = new Promise((resolve) => {
+      signalWriteStarted = resolve;
+    });
 
-    await runPrepareCommitMsgHook(
+    const hookPromise = runPrepareCommitMsgHook(
       { messageFile, source: 'template' },
       {
         checkGitRepo: () => {},
@@ -1365,8 +1373,11 @@ test('runPrepareCommitMsgHook reports when rolling back a late message write fai
           if (nextContent === originalMessage) {
             throw new Error('restore disk failure');
           }
+          await new Promise((resolve) => {
+            releaseWrite = resolve;
+            signalWriteStarted();
+          });
           writeFileSync(filePath, nextContent, 'utf-8');
-          await new Promise((resolve) => setTimeout(resolve, 30));
         },
         writePendingEntryFile: async () => {},
         removePendingEntryFile: async () => {},
@@ -1376,6 +1387,11 @@ test('runPrepareCommitMsgHook reports when rolling back a late message write fai
         timeoutMs: 20,
       },
     );
+
+    await writeStarted;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    releaseWrite();
+    await hookPromise;
 
     assert.equal(
       warning,
