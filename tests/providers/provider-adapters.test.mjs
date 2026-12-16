@@ -658,6 +658,98 @@ test('AnthropicProvider complete rejects responses cut off by the context window
   );
 });
 
+test('OpenAICompatibleProvider preserves a base URL query across complete, stream, and model discovery', async (t) => {
+  const provider = new OpenAICompatibleProvider();
+  const urls = [];
+
+  mockFetch(t, async (url) => {
+    urls.push(String(url));
+    if (String(url).includes('/models')) {
+      return new Response(JSON.stringify({ data: [{ id: 'gpt-test' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (urls.length === 1) {
+      return new Response(JSON.stringify({ model: 'gpt-test', choices: [{ message: { content: 'ok' } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: [DONE]\n', {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+  });
+
+  const baseUrl = 'https://openai.example.com/v1?api-version=2024-06-01';
+  const messages = [{ role: 'user', content: 'hello' }];
+
+  await provider.complete({ model: 'gpt-test', baseUrl, apiKey: 'test-key', messages });
+  await collectChunks(provider.completeStream({ model: 'gpt-test', baseUrl, apiKey: 'test-key', messages }));
+  await provider.fetchModels(baseUrl, 'test-key');
+
+  assert.deepEqual(urls, [
+    'https://openai.example.com/v1/chat/completions?api-version=2024-06-01',
+    'https://openai.example.com/v1/chat/completions?api-version=2024-06-01',
+    'https://openai.example.com/v1/models?api-version=2024-06-01',
+  ]);
+});
+
+test('AnthropicProvider preserves a base URL query across complete, stream, and model discovery', async (t) => {
+  const provider = new AnthropicProvider();
+  const urls = [];
+
+  mockFetch(t, async (url) => {
+    urls.push(String(url));
+    if (String(url).includes('/models')) {
+      return new Response(JSON.stringify({ data: [{ type: 'model', id: 'claude-test' }], has_more: false }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (urls.length === 1) {
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }], model: 'claude-test' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('event: message_stop\ndata: {}\n', {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+  });
+
+  const baseUrl = 'https://anthropic.example.com/v1?tenant=acme';
+  const messages = [{ role: 'user', content: 'hello' }];
+
+  await provider.complete({ model: 'claude-test', baseUrl, apiKey: 'test-key', messages });
+  await collectChunks(provider.completeStream({ model: 'claude-test', baseUrl, apiKey: 'test-key', messages }));
+  await provider.fetchModels(baseUrl, 'test-key');
+
+  assert.deepEqual(urls, [
+    'https://anthropic.example.com/v1/messages?tenant=acme',
+    'https://anthropic.example.com/v1/messages?tenant=acme',
+    'https://anthropic.example.com/v1/models?tenant=acme&limit=1000',
+  ]);
+});
+
+test('AnthropicProvider fetchModels rejects a base URL query that conflicts with the page size', async (t) => {
+  const provider = new AnthropicProvider();
+  let called = false;
+
+  mockFetch(t, async () => {
+    called = true;
+    return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+
+  await assert.rejects(
+    provider.fetchModels('https://anthropic.example.com/v1?limit=7', 'test-key'),
+    /Base URL query parameter "limit" conflicts/,
+  );
+  assert.equal(called, false);
+});
+
 test('AnthropicProvider complete rejects responses truncated at the token limit', async (t) => {
   const provider = new AnthropicProvider();
 
