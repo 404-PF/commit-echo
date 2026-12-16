@@ -9,7 +9,7 @@ import {
   readResponseJsonWithTimeout,
 } from './request.js';
 import { parseOpenAiSseLine, streamSseResponse, SSE_STREAM_END } from './sse.js';
-import { trimTrailingSlashes } from '../utils/url.js';
+import { buildEndpoint } from '../utils/url.js';
 
 const MAX_BUFFERED_REASONING_CHARS = 1024 * 1024;
 const MAX_SSE_LINE_LENGTH = 1024 * 1024;
@@ -47,7 +47,7 @@ async function postChatRequest(
 ): Promise<{ response: Response; controller: AbortController }> {
   const { apiKey, baseUrl } = params;
   const controller = new AbortController();
-  const url = `${trimTrailingSlashes(baseUrl)}/chat/completions`;
+  const url = buildEndpoint(baseUrl, '/chat/completions');
 
   const response = await postJsonWithTimeout(
     url,
@@ -138,7 +138,7 @@ export class OpenAICompatibleProvider implements Provider {
   }
 
   async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
-    const url = `${trimTrailingSlashes(baseUrl)}/models`;
+    const url = buildEndpoint(baseUrl, '/models');
 
     const data = await fetchModelsJson<{
       data?: { id: string; object?: string }[];
