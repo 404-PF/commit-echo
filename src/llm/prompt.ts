@@ -387,6 +387,9 @@ function toParsedSuggestion(current: { message: string; bodyLines: string[] }): 
 const ESC = 0x1b;
 const BEL = 0x07;
 const BACKSLASH = 0x5c;
+const C1_ST = 0x9c;
+const C1_OSC = 0x9d;
+const C1_CSI = 0x9b;
 
 function inRange(code: number, lo: number, hi: number): boolean {
   return code >= lo && code <= hi;
@@ -396,24 +399,34 @@ function isControlCode(code: number): boolean {
   return code <= 0x08 || inRange(code, 0x0b, 0x1f) || inRange(code, 0x7f, 0x9f);
 }
 
-function ansiSequenceEnd(text: string, start: number): number {
-  if (text.charCodeAt(start) !== ESC) return start;
-  const introducer = text[start + 1];
-  let j = start + 2;
-  if (introducer === '[') {
-    while (j < text.length && inRange(text.charCodeAt(j), 0x30, 0x3f)) j++;
-    while (j < text.length && inRange(text.charCodeAt(j), 0x20, 0x2f)) j++;
-    return j < text.length && inRange(text.charCodeAt(j), 0x40, 0x7e) ? j + 1 : start;
-  }
-  if (introducer === ']') {
-    while (j < text.length) {
-      const code = text.charCodeAt(j);
-      if (code === BEL) return j + 1;
-      if (code === ESC) return text.charCodeAt(j + 1) === BACKSLASH ? j + 2 : start;
-      j++;
-    }
+function csiEnd(text: string, j: number, start: number): number {
+  while (j < text.length && inRange(text.charCodeAt(j), 0x30, 0x3f)) j++;
+  while (j < text.length && inRange(text.charCodeAt(j), 0x20, 0x2f)) j++;
+  return j < text.length && inRange(text.charCodeAt(j), 0x40, 0x7e) ? j + 1 : start;
+}
+
+function stringEnd(text: string, j: number, start: number): number {
+  while (j < text.length) {
+    const code = text.charCodeAt(j);
+    if (code === BEL || code === C1_ST) return j + 1;
+    if (code === ESC) return text.charCodeAt(j + 1) === BACKSLASH ? j + 2 : start;
+    j++;
   }
   return start;
+}
+
+function ansiSequenceEnd(text: string, start: number): number {
+  const code = text.charCodeAt(start);
+  if (code === C1_CSI) return csiEnd(text, start + 1, start);
+  if (code === C1_OSC) return stringEnd(text, start + 1, start);
+  if (code !== ESC) return start;
+  const introducer = text[start + 1];
+  if (introducer === undefined) return start;
+  if (introducer === '[') return csiEnd(text, start + 2, start);
+  if (']PX^_'.includes(introducer)) return stringEnd(text, start + 2, start);
+  let j = start + 1;
+  while (j < text.length && inRange(text.charCodeAt(j), 0x20, 0x2f)) j++;
+  return j < text.length && inRange(text.charCodeAt(j), 0x30, 0x7e) ? j + 1 : start;
 }
 
 export function sanitizeModelOutput(text: string): string {

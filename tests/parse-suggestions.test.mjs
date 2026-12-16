@@ -10,6 +10,11 @@ test('strips ANSI escape sequences and control characters from suggestions', () 
   assert.deepEqual(suggestions, [{ message: 'feat: add export', body: 'body line' }]);
 });
 
+test('strips non-CSI/OSC escape forms and 8-bit C1 sequences', () => {
+  const suggestions = parseSuggestions('1. \x1bc\x1b7feat: add\x9b31m export\x1b(B\x9d0;title\x9c');
+  assert.deepEqual(suggestions, [{ message: 'feat: add export', body: undefined }]);
+});
+
 test('keeps indented numbered body lines inside the current suggestion', () => {
   const suggestions = parseSuggestions(`1. feat: add profile export
    1. gather commits
