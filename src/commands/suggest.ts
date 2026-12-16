@@ -27,7 +27,13 @@ import {
 
 import { generateSuggestions, generateSuggestionsStream } from '../llm/client.js';
 
-import { NO_SUGGESTIONS_ERROR, resolvePrompts, toSuggestions, truncateDiff } from '../llm/prompt.js';
+import {
+  NO_SUGGESTIONS_ERROR,
+  resolvePrompts,
+  sanitizeModelOutput,
+  toSuggestions,
+  truncateDiff,
+} from '../llm/prompt.js';
 
 import { buildProfile, formatProfile, recordCommitInHistory } from '../history/store.js';
 
@@ -245,16 +251,18 @@ async function generateStreamingSuggestions(
 
       if (event.kind === 'reasoning') {
         if (!hasVisibleContent) {
-          streamedReasoning += event.text;
-          process.stdout.write(event.text);
+          const text = sanitizeModelOutput(event.text);
+          streamedReasoning += text;
+          process.stdout.write(text);
         }
         continue;
       }
 
       hasVisibleContent = true;
       streamedReasoning = '';
-      accumulated += event.text;
-      process.stdout.write(event.text);
+      const text = sanitizeModelOutput(event.text);
+      accumulated += text;
+      process.stdout.write(text);
     }
   } catch (err) {
     process.stdout.write('\n');

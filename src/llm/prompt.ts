@@ -384,7 +384,15 @@ function toParsedSuggestion(current: { message: string; bodyLines: string[] }): 
   };
 }
 
-export function parseSuggestions(content: string, count: number = 3): { message: string; body?: string }[] {
+const ANSI_SEQUENCE_PATTERN = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g;
+const CONTROL_CHAR_PATTERN = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
+
+export function sanitizeModelOutput(text: string): string {
+  return text.replace(ANSI_SEQUENCE_PATTERN, '').replace(CONTROL_CHAR_PATTERN, '');
+}
+
+export function parseSuggestions(rawContent: string, count: number = 3): { message: string; body?: string }[] {
+  const content = sanitizeModelOutput(rawContent);
   const suggestions: { message: string; body?: string }[] = [];
   const lines = content.split('\n');
   let current: { message: string; bodyLines: string[] } | null = null;
