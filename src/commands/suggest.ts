@@ -27,7 +27,13 @@ import {
 
 import { generateSuggestions, generateSuggestionsStream } from '../llm/client.js';
 
-import { NO_SUGGESTIONS_ERROR, resolvePrompts, toSuggestions, truncateDiff } from '../llm/prompt.js';
+import {
+  NO_SUGGESTIONS_ERROR,
+  createModelOutputSanitizer,
+  resolvePrompts,
+  toSuggestions,
+  truncateDiff,
+} from '../llm/prompt.js';
 
 import { buildProfile, formatProfile, recordCommitInHistory } from '../history/store.js';
 
@@ -231,6 +237,15 @@ async function generateStreamingSuggestions(
   let accumulated = '';
   let streamedReasoning = '';
   let hasVisibleContent = false;
+  const reasoningSanitizer = createModelOutputSanitizer();
+  const contentSanitizer = createModelOutputSanitizer();
+  const writeVisible = (text: string) => {
+    if (!text) return;
+    hasVisibleContent = true;
+    streamedReasoning = '';
+    accumulated += text;
+    process.stdout.write(text);
+  };
   try {
     for await (const event of generateSuggestionsStream(config, diff, profile, apiKey, streamProvider)) {
       if (event.kind === 'meta') {
@@ -245,16 +260,20 @@ async function generateStreamingSuggestions(
 
       if (event.kind === 'reasoning') {
         if (!hasVisibleContent) {
-          streamedReasoning += event.text;
-          process.stdout.write(event.text);
+          const text = reasoningSanitizer.push(event.text);
+          streamedReasoning += text;
+          process.stdout.write(text);
         }
         continue;
       }
 
-      hasVisibleContent = true;
-      streamedReasoning = '';
-      accumulated += event.text;
-      process.stdout.write(event.text);
+      writeVisible(contentSanitizer.push(event.text));
+    }
+    writeVisible(contentSanitizer.flush());
+    if (!hasVisibleContent) {
+      const tail = reasoningSanitizer.flush();
+      streamedReasoning += tail;
+      process.stdout.write(tail);
     }
   } catch (err) {
     process.stdout.write('\n');

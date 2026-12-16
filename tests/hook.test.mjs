@@ -376,7 +376,10 @@ test('installCommitHooks preserves and restores symlink hooks', { skip: process.
 
       rmSync(hookPath);
       symlinkSync(replacementTargetPath, hookPath, 'file');
-      await assert.rejects(installCommitHooks(join(repoDir, 'dist', 'index.js')), /Refusing to reinstall over replaced hook/);
+      await assert.rejects(
+        installCommitHooks(join(repoDir, 'dist', 'index.js')),
+        /Refusing to reinstall over replaced hook/,
+      );
 
       assert.equal(readFileSync(replacementTargetPath, 'utf-8'), replacement);
       assert.equal(lstatSync(backupPath).isSymbolicLink(), true);
@@ -1332,6 +1335,14 @@ test('runPrepareCommitMsgHook applies its deadline to config loading', async () 
   assert.equal(configLoaded, true);
 });
 
+function waitForWriteStart(writeStarted) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('message write never started')), 2000);
+  });
+  return Promise.race([writeStarted, timeout]).finally(() => clearTimeout(timer));
+}
+
 test('runPrepareCommitMsgHook reports when rolling back a late message write fails', async () => {
   const repoDir = mkdtempSync(join(tmpdir(), 'commit-echo-hook-restore-fail-'));
   const messageFile = join(repoDir, 'COMMIT_EDITMSG');
@@ -1340,8 +1351,13 @@ test('runPrepareCommitMsgHook reports when rolling back a late message write fai
 
   try {
     let warning = '';
+    let releaseWrite;
+    let signalWriteStarted;
+    const writeStarted = new Promise((resolve) => {
+      signalWriteStarted = resolve;
+    });
 
-    await runPrepareCommitMsgHook(
+    const hookPromise = runPrepareCommitMsgHook(
       { messageFile, source: 'template' },
       {
         checkGitRepo: () => {},
@@ -1365,8 +1381,11 @@ test('runPrepareCommitMsgHook reports when rolling back a late message write fai
           if (nextContent === originalMessage) {
             throw new Error('restore disk failure');
           }
+          await new Promise((resolve) => {
+            releaseWrite = resolve;
+            signalWriteStarted();
+          });
           writeFileSync(filePath, nextContent, 'utf-8');
-          await new Promise((resolve) => setTimeout(resolve, 30));
         },
         writePendingEntryFile: async () => {},
         removePendingEntryFile: async () => {},
@@ -1376,6 +1395,11 @@ test('runPrepareCommitMsgHook reports when rolling back a late message write fai
         timeoutMs: 20,
       },
     );
+
+    await waitForWriteStart(writeStarted);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    releaseWrite();
+    await hookPromise;
 
     assert.equal(
       warning,
@@ -1443,7 +1467,7 @@ test('runPrepareCommitMsgHook waits for and rolls back a late message write', as
       },
     );
 
-    await writeStarted;
+    await waitForWriteStart(writeStarted);
     await new Promise((resolve) => setTimeout(resolve, 30));
     releaseWrite();
     await hookPromise;
