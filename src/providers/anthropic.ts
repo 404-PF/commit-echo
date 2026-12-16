@@ -10,7 +10,7 @@ import {
   splitSystemMessages,
 } from './request.js';
 import { parseAnthropicSseLine, streamSseResponse } from './sse.js';
-import { trimTrailingSlashes } from '../utils/url.js';
+import { buildEndpoint } from '../utils/url.js';
 
 function buildAnthropicHeaders(apiKey: string): Record<string, string> {
   return {
@@ -52,7 +52,7 @@ async function postMessagesRequest(
 ): Promise<{ response: Response; controller: AbortController }> {
   const { apiKey, baseUrl } = params;
   const controller = new AbortController();
-  const url = `${trimTrailingSlashes(baseUrl)}/messages`;
+  const url = buildEndpoint(baseUrl, '/messages');
 
   const response = await postJsonWithTimeout(
     url,
@@ -113,7 +113,6 @@ export class AnthropicProvider implements Provider {
   }
 
   async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
-    const base = trimTrailingSlashes(baseUrl);
     const ids: string[] = [];
     let afterId: string | undefined;
 
@@ -125,7 +124,7 @@ export class AnthropicProvider implements Provider {
         data?: { id: string; type?: string }[];
         has_more?: boolean;
         last_id?: string | null;
-      }>(`${base}/models?${query.toString()}`, buildAnthropicHeaders(apiKey), 'Anthropic model');
+      }>(buildEndpoint(baseUrl, '/models', query), buildAnthropicHeaders(apiKey), 'Anthropic model');
 
       if (!data.data || !Array.isArray(data.data)) {
         throw new Error('Unexpected response format when fetching models');

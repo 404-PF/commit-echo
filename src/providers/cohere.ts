@@ -8,7 +8,7 @@ import {
   readResponseJsonWithTimeout,
   splitSystemMessages,
 } from './request.js';
-import { trimTrailingSlashes } from '../utils/url.js';
+import { buildEndpoint } from '../utils/url.js';
 
 export class CohereProvider implements Provider {
   async complete(params: ChatParams): Promise<ChatResult> {
@@ -22,7 +22,7 @@ export class CohereProvider implements Provider {
     } = params;
     const controller = new AbortController();
 
-    const url = `${trimTrailingSlashes(baseUrl)}/chat`;
+    const url = buildEndpoint(baseUrl, '/chat');
 
     const { system, conversation } = splitSystemMessages(messages);
 
@@ -80,7 +80,7 @@ export class CohereProvider implements Provider {
   }
 
   async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
-    const url = `${trimTrailingSlashes(baseUrl)}/models`;
+    const url = buildEndpoint(baseUrl, '/models');
 
     const data = await fetchModelsJson<{
       models?: { name?: string; id?: string }[];
