@@ -385,10 +385,17 @@ function toParsedSuggestion(current: { message: string; bodyLines: string[] }): 
 }
 
 const ANSI_SEQUENCE_PATTERN = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g;
-const CONTROL_CHAR_PATTERN = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
+function isControlCode(code: number): boolean {
+  return code <= 0x08 || (code >= 0x0b && code <= 0x1f) || (code >= 0x7f && code <= 0x9f);
+}
 
 export function sanitizeModelOutput(text: string): string {
-  return text.replace(ANSI_SEQUENCE_PATTERN, '').replace(CONTROL_CHAR_PATTERN, '');
+  const stripped = text.replace(ANSI_SEQUENCE_PATTERN, '');
+  let result = '';
+  for (const char of stripped) {
+    if (!isControlCode(char.codePointAt(0)!)) result += char;
+  }
+  return result;
 }
 
 export function parseSuggestions(rawContent: string, count: number = 3): { message: string; body?: string }[] {
