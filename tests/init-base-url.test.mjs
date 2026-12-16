@@ -1,22 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { normalizeBaseUrl, withTemplateFilePrecedence } from '../dist/commands/init.js';
+import { withTemplateFilePrecedence } from '../dist/commands/init.js';
+import { trimTrailingSlashes } from '../dist/utils/url.js';
 
 test('trims single trailing slash from custom base URL', () => {
-  assert.equal(normalizeBaseUrl('https://api.example.com/v1/'), 'https://api.example.com/v1');
+  assert.equal(trimTrailingSlashes('https://api.example.com/v1/'), 'https://api.example.com/v1');
 });
 
 test('trims multiple trailing slashes from custom base URLs', () => {
-  assert.equal(normalizeBaseUrl('https://api.example.com/v1///'), 'https://api.example.com/v1');
+  assert.equal(trimTrailingSlashes('https://api.example.com/v1///'), 'https://api.example.com/v1');
 });
 
 test('preserves custom base URLs without trailing slashes', () => {
-  assert.equal(normalizeBaseUrl('https://api.example.com/v1'), 'https://api.example.com/v1');
+  assert.equal(trimTrailingSlashes('https://api.example.com/v1'), 'https://api.example.com/v1');
 });
 
 test('preserves URL with path segments', () => {
-  assert.equal(normalizeBaseUrl('https://api.example.com/api/v1/'), 'https://api.example.com/api/v1');
+  assert.equal(trimTrailingSlashes('https://api.example.com/api/v1/'), 'https://api.example.com/api/v1');
 });
 
 test('clears inline templates when a template file is configured', () => {
@@ -41,5 +42,5 @@ test('preserves undefined inline templates when no template file is configured',
 });
 
 test('handles root URL with trailing slash', () => {
-  assert.equal(normalizeBaseUrl('https://api.example.com/'), 'https://api.example.com');
+  assert.equal(trimTrailingSlashes('https://api.example.com/'), 'https://api.example.com');
 });
