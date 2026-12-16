@@ -46,20 +46,36 @@ function buildAnthropicRequestBody(params: ChatParams, options: { stream?: boole
   return body;
 }
 
-export class AnthropicProvider implements Provider {
-  async complete(params: ChatParams): Promise<ChatResult> {
-    const { model, apiKey, baseUrl } = params;
-    const controller = new AbortController();
+async function postMessagesRequest(
+  params: ChatParams,
+  options: { stream?: boolean; label: string; responseLabel: string },
+): Promise<{ response: Response; controller: AbortController }> {
+  const { apiKey, baseUrl } = params;
+  const controller = new AbortController();
+  const url = `${trimTrailingSlashes(baseUrl)}/messages`;
 
-    const url = `${trimTrailingSlashes(baseUrl)}/messages`;
-    const body = buildAnthropicRequestBody(params);
-
-    const response = await postJsonWithTimeout(url, buildAnthropicHeaders(apiKey), body, {
-      label: 'Anthropic API request',
-      responseLabel: 'Anthropic API response',
+  const response = await postJsonWithTimeout(
+    url,
+    buildAnthropicHeaders(apiKey),
+    buildAnthropicRequestBody(params, { stream: options.stream }),
+    {
+      label: options.label,
+      responseLabel: options.responseLabel,
       errorPrefix: 'Anthropic API error',
       controller,
       signal: params.signal,
+    },
+  );
+
+  return { response, controller };
+}
+
+export class AnthropicProvider implements Provider {
+  async complete(params: ChatParams): Promise<ChatResult> {
+    const { model } = params;
+    const { response, controller } = await postMessagesRequest(params, {
+      label: 'Anthropic API request',
+      responseLabel: 'Anthropic API response',
     });
 
     const data = await readResponseJsonWithTimeout<{
@@ -82,18 +98,10 @@ export class AnthropicProvider implements Provider {
   }
 
   async *completeStream(params: ChatParams): AsyncIterable<ProviderStreamChunk> {
-    const { apiKey, baseUrl } = params;
-    const controller = new AbortController();
-
-    const url = `${trimTrailingSlashes(baseUrl)}/messages`;
-    const body = buildAnthropicRequestBody(params, { stream: true });
-
-    const response = await postJsonWithTimeout(url, buildAnthropicHeaders(apiKey), body, {
+    const { response, controller } = await postMessagesRequest(params, {
+      stream: true,
       label: 'Anthropic streaming request',
       responseLabel: 'Anthropic streaming response',
-      errorPrefix: 'Anthropic API error',
-      controller,
-      signal: params.signal,
     });
 
     const sseState = { currentEvent: '' };
