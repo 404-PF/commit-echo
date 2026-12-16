@@ -443,6 +443,7 @@ export function sanitizeModelOutput(text: string): string {
   let i = 0;
   while (i < text.length) {
     const end = scanAnsiSequence(text, i);
+    if (end === OPEN) break;
     if (typeof end === 'number') {
       i = end;
       continue;
