@@ -492,7 +492,11 @@ export async function suggestCommand(
 
     if (options.autoCommit && suggestions.length > 0) {
       const first = suggestions[0]!;
-      return finishSuggestion(first, config, diffResult.diff, shouldCommit, true, prompts);
+      if (shouldCommit) {
+        return acceptAndCommit(first, config, diffResult.diff, true, prompts);
+      }
+      printSelectedSuggestion(first);
+      return true;
     }
 
     const result = await selectAndFinish(suggestions, config, diffResult.diff, shouldCommit, prompts);
@@ -548,7 +552,11 @@ async function selectAndFinish(
       return false;
     }
 
-    return finishSuggestion(selected, config, diff, shouldCommit, false, prompts);
+    if (shouldCommit) {
+      return acceptAndCommit(selected, config, diff, false, prompts);
+    }
+    printSelectedSuggestion(selected);
+    return true;
   } catch (err) {
     const message = getErrorMessage(err, 'Unknown error');
     outro(pc.red(message));
@@ -556,27 +564,12 @@ async function selectAndFinish(
   }
 }
 
-function finishSuggestion(
-  selected: Suggestion,
-  config: Config,
-  diff: string,
-  shouldCommit: boolean,
-  auto: boolean,
-  prompts: SuggestPromptAdapter,
-): Promise<boolean> {
-  if (shouldCommit) {
-    return acceptAndCommit(selected, config, diff, auto, prompts);
-  }
-  printSelectedSuggestion(selected);
-  return Promise.resolve(true);
-}
-
 async function acceptAndCommit(
   selected: Suggestion,
   config: Config,
   diff: string,
-  auto = false,
-  prompts: SuggestPromptAdapter = defaultPrompts,
+  auto: boolean,
+  prompts: SuggestPromptAdapter,
 ): Promise<boolean> {
   printSelectedSuggestion(selected);
 
