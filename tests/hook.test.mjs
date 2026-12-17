@@ -501,7 +501,31 @@ test('uninstallCommitHooks preserves an empty user replacement after install', a
       assert.equal(result.restored.length, 0);
       assert.equal(result.skipped.length, 1);
       assert.equal(readFileSync(preparePath, 'utf-8'), '');
-      assert.equal(existsSync(`${preparePath}.commit-echo.bak`), false);
+      assert.equal(readFileSync(`${preparePath}.commit-echo.bak`, 'utf-8'), originalPrepare);
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test('uninstallCommitHooks keeps the original backup when the hook was replaced by the user', async () => {
+  const repoDir = initRepo();
+  const hooksDir = join(repoDir, '.git', 'hooks');
+  const preparePath = join(hooksDir, 'prepare-commit-msg');
+  const backupPath = `${preparePath}.commit-echo.bak`;
+  const ownerPath = `${backupPath}.owner`;
+  writeFileSync(preparePath, '#!/bin/sh\nUSER_ORIGINAL\n', 'utf-8');
+
+  try {
+    await withCwdAsync(repoDir, async () => {
+      await installCommitHooks(join(repoDir, 'dist', 'index.js'));
+      writeFileSync(preparePath, '#!/bin/sh\nMY_REPLACEMENT\n', 'utf-8');
+
+      const result = await uninstallCommitHooks();
+      assert.equal(result.skipped.length, 1);
+      assert.match(readFileSync(preparePath, 'utf-8'), /MY_REPLACEMENT/);
+      assert.equal(readFileSync(backupPath, 'utf-8'), '#!/bin/sh\nUSER_ORIGINAL\n');
+      assert.equal(existsSync(ownerPath), true);
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
@@ -537,6 +561,8 @@ test('uninstallCommitHooks preserves a whitespace-only user replacement after in
   const postPath = join(hooksDir, 'post-commit');
   const backupPath = join(hooksDir, 'post-commit.commit-echo.bak');
   const whitespaceOnlyPost = ' \n\t ';
+  const originalPost = '#!/bin/sh\necho original post\n';
+  writeFileSync(postPath, originalPost, 'utf-8');
 
   try {
     await withCwdAsync(repoDir, async () => {
@@ -547,7 +573,7 @@ test('uninstallCommitHooks preserves a whitespace-only user replacement after in
       assert.equal(result.restored.length, 0);
       assert.equal(result.skipped.length, 1);
       assert.equal(readFileSync(postPath, 'utf-8'), whitespaceOnlyPost);
-      assert.equal(existsSync(backupPath), false);
+      assert.equal(readFileSync(backupPath, 'utf-8'), originalPost);
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
