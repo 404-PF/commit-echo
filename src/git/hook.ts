@@ -572,11 +572,6 @@ async function uninstallManagedHook(hookName: string): Promise<{ path: string; a
     return { path: hookPath, action: 'removed' };
   }
 
-  if (!state.hookStats && state.backupStats && state.backupIsOwned) {
-    await rm(state.backupPath, { force: true });
-    await rm(state.ownerPath, { force: true });
-  }
-
   return { path: hookPath, action: state.hookStats ? 'skipped' : 'missing' };
 }
 
