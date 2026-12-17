@@ -90,9 +90,10 @@ test(
       writeFileSync(join(stubDir, 'git'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
       const script = `import { checkGitRepo } from ${JSON.stringify(new URL('../dist/git/diff.js', import.meta.url).href)};
 try { checkGitRepo(); } catch (err) { console.log(err.message); }`;
+      const { GIT_EXEC_PATH: _unused, ...env } = process.env;
       const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
         encoding: 'utf-8',
-        env: { ...process.env, PATH: stubDir },
+        env: { ...env, PATH: stubDir },
       });
 
       assert.match(output, /Command failed/);
