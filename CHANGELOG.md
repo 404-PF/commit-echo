@@ -4,6 +4,55 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.0] - 2026-12-18
+
+### Added
+- Add truncation detection for LLM responses (`974f089`)
+- Complete `config set` subcommand completions (`452dbb2`)
+
+### Changed
+- Replace hardcoded Anthropic model list with live model discovery (`ecc34fa`)
+- Refuse auto mode when there are unstaged changes, before any LLM call (`58750fd`)
+- Verify batch commits match the staged diff that was analyzed (`cdb8c36`)
+- Verify committed content is unchanged after hooks run (`15f91e4`)
+- Consolidate internal provider, git, config, and history helpers (`e9ff328`, `4df9b5a`, `f452519`)
+
+### Fixed
+- Stop empty `COMMIT_ECHO_*` env vars from overriding saved config (`32e1626`)
+- Clear the model when switching providers (`d2c0b04`)
+- Preserve query strings when building endpoint URLs (`28ef2ba`)
+- Cover a full provider request with the hook timeout (`6df260f`)
+- Record the committed diff in post-commit when it differs (`9982307`)
+- Refuse reinstall over a replaced hook and keep the original backup (`c6b6c4d`, `4a644da`)
+- Use the absolute Node path in managed hooks (`d6b33ca`)
+- Let `config set` repair invalid numeric values (`0407b4b`)
+- Keep hunk content when truncating oversized files (`da5c0b7`, `1c87dcc`)
+- Include root-level untracked files in diffs (`f35a3d1`)
+- Repair torn history appends before writing a new entry (`be513a9`)
+- Restore the history lock without losing the detached file on failure (`82d7fb5`)
+- Ignore schema-invalid history entries when counting (`c1ed4c4`, `7fe006b`)
+- Reject streams that end before completion (`8630052`)
+- Report malformed Anthropic JSON in streams (`781f827`)
+- Propagate fatal git errors from `hasCommits` (`673b503`)
+- Return undefined for an unborn HEAD (`fe58283`)
+- Scope batch prompt context per repository (`131c914`)
+- Fall back to manual model entry when discovery returns nothing (`65718e4`)
+- Validate config JSON shape and string fields (`99e5202`, `82dd426`)
+- Drop unterminated escape sequences in model output (`e4caae6`)
+- Skip `toShellPath` conversion on non-Windows (`9505ef6`)
+- Use the existing API key for endpoint display in init (`831fb83`)
+
+### Security
+- Strip ANSI escapes and control characters from LLM output (`03891e8`)
+- Bound provider error bodies and streamed error messages (`838099c`)
+- Enforce HTTPS for base URLs except loopback hosts (`ab68115`)
+- Disable redirect following in provider HTTP requests (`004527d`)
+- Ignore relative PATH entries when resolving git (`3e31ad0`)
+- Harden config directory creation permissions (`3aecc3a`)
+- Set history file to 0600 and config directory to 0700 (`d7e85bb`)
+- Stop persisting env-var API keys into config.json (`aeea638`)
+- Mask API key input during init (`86d4e4a`)
+
 ## [0.3.0] - 2026-09-23
 
 ### Added
