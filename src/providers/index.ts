@@ -7,7 +7,7 @@ import { BUILTIN_PROVIDERS, CUSTOM_PROVIDER_KEY, getProviderInfo } from './regis
 
 export { BUILTIN_PROVIDERS, CUSTOM_API_KEY_ENV, CUSTOM_PROVIDER_KEY, getProviderInfo } from './registry.js';
 
-export function getValidProviderKeys(): string {
+function getValidProviderKeys(): string {
   return [...BUILTIN_PROVIDERS.map((provider) => provider.key), CUSTOM_PROVIDER_KEY].join(', ');
 }
 

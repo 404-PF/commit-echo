@@ -117,7 +117,7 @@ function stripSeparatorMarkers(part: string, preserveLeading = false): string {
  * Split raw template file content into system and user templates.
  * Pure: performs no I/O.
  */
-export function parseTemplateContent(raw: string): { systemTemplate?: string; userTemplate?: string } {
+function parseTemplateContent(raw: string): { systemTemplate?: string; userTemplate?: string } {
   const content = raw.replace(/\r\n?/g, '\n').trim();
 
   // A bare or leading marker marks an empty system side. Consume it before

@@ -26,7 +26,7 @@ const POST_COMMIT_HOOK_NAME = 'post-commit';
 const PENDING_HOOK_ENTRY_FILE = 'commit-echo-pending-entry.json';
 const BACKUP_OWNER_MARKER = '# commit-echo managed backup';
 // Provider headers and body reads each get their own timeout budget, so one request can take up to twice that.
-export const PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS = 2 * DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS + 5_000;
+const PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS = 2 * DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS + 5_000;
 
 export interface PrepareCommitMsgHookArgs {
   messageFile: string;
