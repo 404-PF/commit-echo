@@ -208,7 +208,7 @@ export function invalidateConfigCache(configPath?: string): void {
  * ignored because chmod is unsupported or a no-op on some platforms (e.g.
  * Windows) and must never break config loading.
  */
-export async function secureConfigPermissions(): Promise<void> {
+async function secureConfigPermissions(): Promise<void> {
   const targets: [string, number][] = [
     [getConfigDir(), 0o700],
     [getConfigPath(), 0o600],
