@@ -18,6 +18,7 @@ import {
   DEFAULT_HISTORY_SIZE,
   DEFAULT_MAX_DIFF_SIZE,
   getBaseUrlError,
+  envValue,
   parsePositiveInteger,
 } from '../config/store.js';
 import type { Config } from '../types.js';
@@ -217,7 +218,7 @@ async function promptApiKey(
   if (!provider.needsApiKey) return { effectiveKey: '', persistKey: undefined };
 
   const storedKey = getStoredApiKeyForProvider(provider.providerKey, provider.baseUrl, storedConfig);
-  const envKey = process.env['COMMIT_ECHO_API_KEY']?.trim() || process.env[provider.apiKeyEnv]?.trim() || '';
+  const envKey = envValue('COMMIT_ECHO_API_KEY') ?? envValue(provider.apiKeyEnv) ?? '';
   const existingKey = getExistingApiKeyForProvider(
     provider.providerKey,
     provider.baseUrl,
