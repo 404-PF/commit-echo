@@ -1,15 +1,9 @@
-import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, delimiter, join } from "node:path";
-import test from "node:test";
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, delimiter, join } from 'node:path';
+import test from 'node:test';
 
 import {
   checkGitRepo,
@@ -22,31 +16,31 @@ import {
   getStagedDiff,
   getUnstagedDiff,
   hasCommits,
-} from "../dist/git/diff.js";
+} from '../dist/git/diff.js';
 
 function createTempDir() {
-  return realpathSync.native(mkdtempSync(join(tmpdir(), "commit-echo-git-diff-test-")));
+  return realpathSync.native(mkdtempSync(join(tmpdir(), 'commit-echo-git-diff-test-')));
 }
 
 function git(args, cwd) {
-  return execFileSync("git", args, {
+  return execFileSync('git', args, {
     cwd,
-    encoding: "utf-8",
-    stdio: "pipe",
+    encoding: 'utf-8',
+    stdio: 'pipe',
   });
 }
 
 function createLargeDiffText() {
-  return "large diff line\n".repeat(90_000);
+  return 'large diff line\n'.repeat(90_000);
 }
 
 function initRepo() {
   const repoDir = createTempDir();
 
-  git(["init"], repoDir);
-  git(["config", "core.fsmonitor", "false"], repoDir);
-  git(["config", "user.name", "Test User"], repoDir);
-  git(["config", "user.email", "test@example.com"], repoDir);
+  git(['init'], repoDir);
+  git(['config', 'core.fsmonitor', 'false'], repoDir);
+  git(['config', 'user.name', 'Test User'], repoDir);
+  git(['config', 'user.email', 'test@example.com'], repoDir);
 
   return repoDir;
 }
@@ -62,7 +56,7 @@ function withCwd(dir, fn) {
   }
 }
 
-test("checkGitRepo returns successfully inside a git repo", () => {
+test('checkGitRepo returns successfully inside a git repo', () => {
   const repoDir = initRepo();
 
   try {
@@ -74,7 +68,7 @@ test("checkGitRepo returns successfully inside a git repo", () => {
   }
 });
 
-test("checkGitRepo throws outside a git repo", () => {
+test('checkGitRepo throws outside a git repo', () => {
   const dir = createTempDir();
 
   try {
@@ -86,7 +80,29 @@ test("checkGitRepo throws outside a git repo", () => {
   }
 });
 
-test("hasCommits returns false in an empty git repo", () => {
+test(
+  'checkGitRepo keeps the command error message when git prints no stderr',
+  { skip: process.platform === 'win32' },
+  () => {
+    const stubDir = createTempDir();
+
+    try {
+      writeFileSync(join(stubDir, 'git'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      const script = `import { checkGitRepo } from ${JSON.stringify(new URL('../dist/git/diff.js', import.meta.url).href)};
+try { checkGitRepo(); } catch (err) { console.log(err.message); }`;
+      const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+        encoding: 'utf-8',
+        env: { ...process.env, PATH: stubDir },
+      });
+
+      assert.match(output, /Command failed/);
+    } finally {
+      rmSync(stubDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test('hasCommits returns false in an empty git repo', () => {
   const repoDir = initRepo();
 
   try {
@@ -98,11 +114,11 @@ test("hasCommits returns false in an empty git repo", () => {
   }
 });
 
-test("hasCommits returns true after the first commit", () => {
+test('hasCommits returns true after the first commit', () => {
   const repoDir = initRepo();
 
   try {
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
 
     withCwd(repoDir, () => {
       assert.equal(hasCommits(), true);
@@ -112,14 +128,14 @@ test("hasCommits returns true after the first commit", () => {
   }
 });
 
-test("hasCommits propagates a fatal HEAD error", () => {
+test('hasCommits propagates a fatal HEAD error', () => {
   const repoDir = initRepo();
 
   try {
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
-    const headRef = git(["symbolic-ref", "--quiet", "HEAD"], repoDir).trim();
-    const headPath = join(repoDir, ".git", "refs", "heads", headRef.slice("refs/heads/".length));
-    writeFileSync(headPath, "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\n", "utf-8");
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    const headRef = git(['symbolic-ref', '--quiet', 'HEAD'], repoDir).trim();
+    const headPath = join(repoDir, '.git', 'refs', 'heads', headRef.slice('refs/heads/'.length));
+    writeFileSync(headPath, 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\n', 'utf-8');
 
     withCwd(repoDir, () => {
       assert.throws(() => hasCommits(), /unknown revision|bad object|ambiguous argument/i);
@@ -129,35 +145,35 @@ test("hasCommits propagates a fatal HEAD error", () => {
   }
 });
 
-test("getStagedDiff returns diff when changes are staged", () => {
+test('getStagedDiff returns diff when changes are staged', () => {
   const repoDir = initRepo();
 
   try {
-    writeFileSync(join(repoDir, "file.txt"), "hello\n", "utf-8");
-    git(["add", "file.txt"], repoDir);
+    writeFileSync(join(repoDir, 'file.txt'), 'hello\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
 
     withCwd(repoDir, () => {
       const result = getStagedDiff();
 
       assert.equal(result.hasChanges, true);
       assert.equal(result.staged, true);
-      assert.ok(result.diff.includes("diff --git"));
-      assert.ok(result.diff.includes("+hello"));
+      assert.ok(result.diff.includes('diff --git'));
+      assert.ok(result.diff.includes('+hello'));
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("getStagedDiff preserves trailing whitespace on the final changed line", () => {
+test('getStagedDiff preserves trailing whitespace on the final changed line', () => {
   const repoDir = initRepo();
 
   try {
-    writeFileSync(join(repoDir, "file.txt"), "initial\n", "utf-8");
-    git(["add", "file.txt"], repoDir);
-    git(["commit", "-m", "initial commit"], repoDir);
-    writeFileSync(join(repoDir, "file.txt"), "initial\nfinal line with spaces   \n", "utf-8");
-    git(["add", "file.txt"], repoDir);
+    writeFileSync(join(repoDir, 'file.txt'), 'initial\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
+    git(['commit', '-m', 'initial commit'], repoDir);
+    writeFileSync(join(repoDir, 'file.txt'), 'initial\nfinal line with spaces   \n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
 
     withCwd(repoDir, () => {
       const result = getStagedDiff();
@@ -170,12 +186,12 @@ test("getStagedDiff preserves trailing whitespace on the final changed line", ()
   }
 });
 
-test("getStagedDiff handles diffs larger than the default execSync buffer", () => {
+test('getStagedDiff handles diffs larger than the default execSync buffer', () => {
   const repoDir = initRepo();
 
   try {
-    writeFileSync(join(repoDir, "large.txt"), createLargeDiffText(), "utf-8");
-    git(["add", "large.txt"], repoDir);
+    writeFileSync(join(repoDir, 'large.txt'), createLargeDiffText(), 'utf-8');
+    git(['add', 'large.txt'], repoDir);
 
     withCwd(repoDir, () => {
       const result = getStagedDiff();
@@ -183,21 +199,21 @@ test("getStagedDiff handles diffs larger than the default execSync buffer", () =
       assert.equal(result.hasChanges, true);
       assert.equal(result.staged, true);
       assert.ok(result.diff.length > 1024 * 1024);
-      assert.ok(result.diff.includes("large diff line"));
+      assert.ok(result.diff.includes('large diff line'));
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("getStagedDiff returns empty diff when no changes are staged", () => {
+test('getStagedDiff returns empty diff when no changes are staged', () => {
   const repoDir = initRepo();
 
   try {
     withCwd(repoDir, () => {
       const result = getStagedDiff();
 
-      assert.equal(result.diff, "");
+      assert.equal(result.diff, '');
       assert.equal(result.hasChanges, false);
       assert.equal(result.staged, true);
     });
@@ -206,78 +222,78 @@ test("getStagedDiff returns empty diff when no changes are staged", () => {
   }
 });
 
-test("getUnstagedDiff returns diff for unstaged changes", () => {
+test('getUnstagedDiff returns diff for unstaged changes', () => {
   const repoDir = initRepo();
 
   try {
-    writeFileSync(join(repoDir, "file.txt"), "hello\n", "utf-8");
-    git(["add", "file.txt"], repoDir);
-    git(["commit", "-m", "initial commit"], repoDir);
+    writeFileSync(join(repoDir, 'file.txt'), 'hello\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
+    git(['commit', '-m', 'initial commit'], repoDir);
 
-    writeFileSync(join(repoDir, "file.txt"), "hello\nworld\n", "utf-8");
+    writeFileSync(join(repoDir, 'file.txt'), 'hello\nworld\n', 'utf-8');
 
     withCwd(repoDir, () => {
       const result = getUnstagedDiff();
 
       assert.equal(result.hasChanges, true);
       assert.equal(result.staged, false);
-      assert.ok(result.diff.includes("diff --git"));
-      assert.ok(result.diff.includes("+world"));
+      assert.ok(result.diff.includes('diff --git'));
+      assert.ok(result.diff.includes('+world'));
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("getUnstagedDiff includes untracked files", () => {
+test('getUnstagedDiff includes untracked files', () => {
   const repoDir = initRepo();
 
   try {
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
-    writeFileSync(join(repoDir, "new-file.txt"), "untracked content\n", "utf-8");
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    writeFileSync(join(repoDir, 'new-file.txt'), 'untracked content\n', 'utf-8');
 
     withCwd(repoDir, () => {
       const result = getUnstagedDiff();
 
       assert.equal(result.hasChanges, true);
       assert.equal(result.staged, false);
-      assert.ok(result.diff.includes("new-file.txt"));
-      assert.ok(result.diff.includes("+untracked content"));
+      assert.ok(result.diff.includes('new-file.txt'));
+      assert.ok(result.diff.includes('+untracked content'));
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("getUnstagedDiff includes root-level untracked files when run from a subdirectory", () => {
+test('getUnstagedDiff includes root-level untracked files when run from a subdirectory', () => {
   const repoDir = initRepo();
 
   try {
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
-    mkdirSync(join(repoDir, "sub"));
-    writeFileSync(join(repoDir, "top-only.txt"), "top content\n", "utf-8");
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    mkdirSync(join(repoDir, 'sub'));
+    writeFileSync(join(repoDir, 'top-only.txt'), 'top content\n', 'utf-8');
 
-    withCwd(join(repoDir, "sub"), () => {
+    withCwd(join(repoDir, 'sub'), () => {
       const result = getUnstagedDiff();
 
       assert.equal(result.hasChanges, true);
-      assert.ok(result.diff.includes("top-only.txt"));
-      assert.ok(result.diff.includes("+top content"));
+      assert.ok(result.diff.includes('top-only.txt'));
+      assert.ok(result.diff.includes('+top content'));
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("getUnstagedDiff combines tracked and untracked changes without duplication", () => {
+test('getUnstagedDiff combines tracked and untracked changes without duplication', () => {
   const repoDir = initRepo();
 
   try {
-    writeFileSync(join(repoDir, "file.txt"), "hello\n", "utf-8");
-    git(["add", "file.txt"], repoDir);
-    git(["commit", "-m", "initial commit"], repoDir);
-    writeFileSync(join(repoDir, "file.txt"), "hello\nworld\n", "utf-8");
-    writeFileSync(join(repoDir, "new-file.txt"), "untracked content\n", "utf-8");
+    writeFileSync(join(repoDir, 'file.txt'), 'hello\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
+    git(['commit', '-m', 'initial commit'], repoDir);
+    writeFileSync(join(repoDir, 'file.txt'), 'hello\nworld\n', 'utf-8');
+    writeFileSync(join(repoDir, 'new-file.txt'), 'untracked content\n', 'utf-8');
 
     withCwd(repoDir, () => {
       const result = getUnstagedDiff();
@@ -285,90 +301,90 @@ test("getUnstagedDiff combines tracked and untracked changes without duplication
 
       assert.equal(trackedHunks.length, 1);
       assert.equal((result.diff.match(/\+world/g) ?? []).length, 1);
-      assert.ok(result.diff.includes("+untracked content"));
+      assert.ok(result.diff.includes('+untracked content'));
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("getUnstagedDiff handles untracked filenames with pathspec magic", { skip: process.platform === "win32" }, () => {
+test('getUnstagedDiff handles untracked filenames with pathspec magic', { skip: process.platform === 'win32' }, () => {
   const repoDir = initRepo();
-  const filename = ":(top)foo";
+  const filename = ':(top)foo';
 
   try {
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
-    writeFileSync(join(repoDir, filename), "untracked content\n", "utf-8");
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    writeFileSync(join(repoDir, filename), 'untracked content\n', 'utf-8');
 
     withCwd(repoDir, () => {
       const result = getUnstagedDiff();
 
       assert.equal(result.hasChanges, true);
       assert.ok(result.diff.includes(filename));
-      assert.ok(result.diff.includes("+untracked content"));
+      assert.ok(result.diff.includes('+untracked content'));
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("getUnstagedDiff includes an untracked embedded git repository", () => {
+test('getUnstagedDiff includes an untracked embedded git repository', () => {
   const repoDir = initRepo();
 
   try {
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
-    const nestedRepoDir = join(repoDir, "nested");
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    const nestedRepoDir = join(repoDir, 'nested');
     mkdirSync(nestedRepoDir);
-    git(["init"], nestedRepoDir);
-    writeFileSync(join(nestedRepoDir, "nested-file.txt"), "nested content\n", "utf-8");
-    git(["config", "user.name", "Nested Test User"], nestedRepoDir);
-    git(["config", "user.email", "nested-test@example.com"], nestedRepoDir);
-    git(["add", "nested-file.txt"], nestedRepoDir);
-    git(["commit", "-m", "initial nested commit"], nestedRepoDir);
+    git(['init'], nestedRepoDir);
+    writeFileSync(join(nestedRepoDir, 'nested-file.txt'), 'nested content\n', 'utf-8');
+    git(['config', 'user.name', 'Nested Test User'], nestedRepoDir);
+    git(['config', 'user.email', 'nested-test@example.com'], nestedRepoDir);
+    git(['add', 'nested-file.txt'], nestedRepoDir);
+    git(['commit', '-m', 'initial nested commit'], nestedRepoDir);
 
     withCwd(repoDir, () => {
       const result = getUnstagedDiff();
 
       assert.equal(result.hasChanges, true);
-      assert.ok(result.diff.includes("nested"));
-      assert.ok(result.diff.includes("new file mode 160000"));
+      assert.ok(result.diff.includes('nested'));
+      assert.ok(result.diff.includes('new file mode 160000'));
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("getUnstagedDiff skips an uncommitted embedded repo without dropping other untracked files", () => {
+test('getUnstagedDiff skips an uncommitted embedded repo without dropping other untracked files', () => {
   const repoDir = initRepo();
 
   try {
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
-    const nestedRepoDir = join(repoDir, "nested");
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    const nestedRepoDir = join(repoDir, 'nested');
     mkdirSync(nestedRepoDir);
-    git(["init"], nestedRepoDir);
-    writeFileSync(join(repoDir, "plain.txt"), "plain content\n", "utf-8");
+    git(['init'], nestedRepoDir);
+    writeFileSync(join(repoDir, 'plain.txt'), 'plain content\n', 'utf-8');
 
     withCwd(repoDir, () => {
       const result = getUnstagedDiff();
 
       assert.equal(result.hasChanges, true);
-      assert.ok(result.diff.includes("plain.txt"));
-      assert.ok(!result.diff.includes("new file mode 160000"));
+      assert.ok(result.diff.includes('plain.txt'));
+      assert.ok(!result.diff.includes('new file mode 160000'));
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("getUnstagedDiff handles diffs larger than the default execSync buffer", () => {
+test('getUnstagedDiff handles diffs larger than the default execSync buffer', () => {
   const repoDir = initRepo();
 
   try {
-    writeFileSync(join(repoDir, "large.txt"), "initial\n", "utf-8");
-    git(["add", "large.txt"], repoDir);
-    git(["commit", "-m", "initial commit"], repoDir);
+    writeFileSync(join(repoDir, 'large.txt'), 'initial\n', 'utf-8');
+    git(['add', 'large.txt'], repoDir);
+    git(['commit', '-m', 'initial commit'], repoDir);
 
-    writeFileSync(join(repoDir, "large.txt"), createLargeDiffText(), "utf-8");
+    writeFileSync(join(repoDir, 'large.txt'), createLargeDiffText(), 'utf-8');
 
     withCwd(repoDir, () => {
       const result = getUnstagedDiff();
@@ -376,92 +392,95 @@ test("getUnstagedDiff handles diffs larger than the default execSync buffer", ()
       assert.equal(result.hasChanges, true);
       assert.equal(result.staged, false);
       assert.ok(result.diff.length > 1024 * 1024);
-      assert.ok(result.diff.includes("large diff line"));
+      assert.ok(result.diff.includes('large diff line'));
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("commit commits staged changes and returns output with the commit hash", () => {
+test('commit commits staged changes and returns output with the commit hash', () => {
   const repoDir = initRepo();
 
   try {
-    writeFileSync(join(repoDir, "file.txt"), "hello\n", "utf-8");
-    git(["add", "file.txt"], repoDir);
+    writeFileSync(join(repoDir, 'file.txt'), 'hello\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
 
     withCwd(repoDir, () => {
-      const result = commit("test: add file");
+      const result = commit('test: add file');
 
       assert.match(result.hash, /^[a-f0-9]{7,}$/);
-      assert.equal(result.summary, "test: add file");
+      assert.equal(result.summary, 'test: add file');
       assert.match(result.output, /\[[^\]]*[a-f0-9]{7,}\] test: add file/);
     });
 
-    const hash = git(["rev-parse", "HEAD"], repoDir).trim();
-    const log = git(["log", "--oneline", "-1"], repoDir);
+    const hash = git(['rev-parse', 'HEAD'], repoDir).trim();
+    const log = git(['log', '--oneline', '-1'], repoDir);
 
     assert.match(hash, /^[a-f0-9]{40}$/);
-    assert.ok(log.includes("test: add file"));
+    assert.ok(log.includes('test: add file'));
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("commit uses the provided index snapshot instead of a later index change", () => {
+test('commit uses the provided index snapshot instead of a later index change', () => {
   const repoDir = initRepo();
 
   try {
-    writeFileSync(join(repoDir, "file.txt"), "initial\n", "utf-8");
-    git(["add", "file.txt"], repoDir);
-    git(["commit", "-m", "initial commit"], repoDir);
+    writeFileSync(join(repoDir, 'file.txt'), 'initial\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
+    git(['commit', '-m', 'initial commit'], repoDir);
 
-    writeFileSync(join(repoDir, "file.txt"), "verified content\n", "utf-8");
-    git(["add", "file.txt"], repoDir);
+    writeFileSync(join(repoDir, 'file.txt'), 'verified content\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
     const indexSnapshot = createIndexSnapshot(repoDir);
 
     try {
-      writeFileSync(join(repoDir, "file.txt"), "changed after verification\n", "utf-8");
-      git(["add", "file.txt"], repoDir);
+      writeFileSync(join(repoDir, 'file.txt'), 'changed after verification\n', 'utf-8');
+      git(['add', 'file.txt'], repoDir);
 
-      commit("test: commit verified snapshot", undefined, repoDir, indexSnapshot.path);
+      commit('test: commit verified snapshot', undefined, repoDir, indexSnapshot.path);
     } finally {
       indexSnapshot.cleanup();
     }
 
-    assert.equal(git(["show", "HEAD:file.txt"], repoDir), "verified content\n");
-    assert.equal(git(["show", ":file.txt"], repoDir), "changed after verification\n");
+    assert.equal(git(['show', 'HEAD:file.txt'], repoDir), 'verified content\n');
+    assert.equal(git(['show', ':file.txt'], repoDir), 'changed after verification\n');
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("commit parses detached HEAD commit output", () => {
+test('commit parses detached HEAD commit output', () => {
   const repoDir = initRepo();
 
   try {
-    writeFileSync(join(repoDir, "file.txt"), "hello\n", "utf-8");
-    git(["add", "file.txt"], repoDir);
-    git(["commit", "-m", "initial commit"], repoDir);
-    git(["checkout", "--detach"], repoDir);
+    writeFileSync(join(repoDir, 'file.txt'), 'hello\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
+    git(['commit', '-m', 'initial commit'], repoDir);
+    git(['checkout', '--detach'], repoDir);
 
-    writeFileSync(join(repoDir, "file.txt"), "hello\ndetached\n", "utf-8");
-    git(["add", "file.txt"], repoDir);
+    writeFileSync(join(repoDir, 'file.txt'), 'hello\ndetached\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
 
     withCwd(repoDir, () => {
-      const result = commit("test: detached commit");
+      const result = commit('test: detached commit');
 
       assert.match(result.hash, /^[a-f0-9]{7,}$/);
-      assert.equal(result.summary, "test: detached commit");
-      assert.match(result.output, /\[(?:detached HEAD|\(HEAD detached at [^)]+\)) [a-f0-9]{7,}\] test: detached commit/);
+      assert.equal(result.summary, 'test: detached commit');
+      assert.match(
+        result.output,
+        /\[(?:detached HEAD|\(HEAD detached at [^)]+\)) [a-f0-9]{7,}\] test: detached commit/,
+      );
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("commit passes the message to git through stdin", () => {
-  const distModule = new URL("../dist/git/diff.js", import.meta.url).href;
+test('commit passes the message to git through stdin', () => {
+  const distModule = new URL('../dist/git/diff.js', import.meta.url).href;
   const script = [
     'import { createRequire, syncBuiltinESMExports } from "node:module";',
     '',
@@ -477,25 +496,25 @@ test("commit passes the message to git through stdin", () => {
     'const { commit } = await import(' + JSON.stringify(distModule) + ');',
     'const result = commit("test: message", "body text");',
     'process.stdout.write(JSON.stringify({ result, calls }));',
-  ].join("\n");
+  ].join('\n');
 
-  const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
-    encoding: "utf-8",
+  const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf-8',
   });
   const { result, calls } = JSON.parse(output);
 
-  assert.equal(result.summary, "test: message");
+  assert.equal(result.summary, 'test: message');
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].args, ["commit", "-F", "-"]);
-  assert.equal(calls[0].input, "test: message\n\nbody text");
+  assert.deepEqual(calls[0].args, ['commit', '-F', '-']);
+  assert.equal(calls[0].input, 'test: message\n\nbody text');
 });
 
-test("getBranchName returns the current branch name", () => {
+test('getBranchName returns the current branch name', () => {
   const repoDir = initRepo();
 
   try {
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
-    const branchName = git(["rev-parse", "--abbrev-ref", "HEAD"], repoDir).trim();
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    const branchName = git(['rev-parse', '--abbrev-ref', 'HEAD'], repoDir).trim();
 
     withCwd(repoDir, () => {
       assert.equal(getBranchName(), branchName);
@@ -505,34 +524,34 @@ test("getBranchName returns the current branch name", () => {
   }
 });
 
-test("getBranchName returns unknown when git command fails", () => {
+test('getBranchName returns unknown when git command fails', () => {
   const dir = createTempDir();
 
   try {
     withCwd(dir, () => {
-      assert.equal(getBranchName(), "unknown");
+      assert.equal(getBranchName(), 'unknown');
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("getStagedDiff and getUnstagedDiff return plain diffs when color.ui=always", () => {
+test('getStagedDiff and getUnstagedDiff return plain diffs when color.ui=always', () => {
   const repoDir = initRepo();
 
   try {
-    git(["config", "color.ui", "always"], repoDir);
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
-    writeFileSync(join(repoDir, "f.txt"), "one\n");
-    git(["add", "f.txt"], repoDir);
+    git(['config', 'color.ui', 'always'], repoDir);
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    writeFileSync(join(repoDir, 'f.txt'), 'one\n');
+    git(['add', 'f.txt'], repoDir);
 
     withCwd(repoDir, () => {
       assert.match(getStagedDiff().diff, /^diff --git/);
     });
 
-    git(["commit", "-m", "add f"], repoDir);
-    writeFileSync(join(repoDir, "f.txt"), "one\ntwo\n");
-    writeFileSync(join(repoDir, "untracked.txt"), "new\nfile\n");
+    git(['commit', '-m', 'add f'], repoDir);
+    writeFileSync(join(repoDir, 'f.txt'), 'one\ntwo\n');
+    writeFileSync(join(repoDir, 'untracked.txt'), 'new\nfile\n');
 
     withCwd(repoDir, () => {
       const { diff } = getUnstagedDiff();
@@ -545,32 +564,32 @@ test("getStagedDiff and getUnstagedDiff return plain diffs when color.ui=always"
   }
 });
 
-test("getLastCommitMessage returns the last commit message in a repo with commits", () => {
+test('getLastCommitMessage returns the last commit message in a repo with commits', () => {
   const repoDir = initRepo();
 
   try {
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
-    git(["commit", "--allow-empty", "-m", "second commit"], repoDir);
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    git(['commit', '--allow-empty', '-m', 'second commit'], repoDir);
 
     withCwd(repoDir, () => {
-      assert.equal(getLastCommitMessage(), "second commit");
+      assert.equal(getLastCommitMessage(), 'second commit');
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
 });
 
-test("getLastCommitMessage returns empty string when there are no commits or in a non-git repo", () => {
+test('getLastCommitMessage returns empty string when there are no commits or in a non-git repo', () => {
   const repoDir = initRepo();
   const nonGitDir = createTempDir();
 
   try {
     withCwd(repoDir, () => {
-      assert.equal(getLastCommitMessage(), "");
+      assert.equal(getLastCommitMessage(), '');
     });
 
     withCwd(nonGitDir, () => {
-      assert.equal(getLastCommitMessage(), "");
+      assert.equal(getLastCommitMessage(), '');
     });
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
@@ -578,7 +597,7 @@ test("getLastCommitMessage returns empty string when there are no commits or in 
   }
 });
 
-test("getHeadHash returns undefined for an unborn HEAD or a non-git directory", () => {
+test('getHeadHash returns undefined for an unborn HEAD or a non-git directory', () => {
   const repoDir = initRepo();
   const nonGitDir = createTempDir();
 
@@ -591,12 +610,12 @@ test("getHeadHash returns undefined for an unborn HEAD or a non-git directory", 
   }
 });
 
-test("getHeadHash returns the HEAD hash after the first commit", () => {
+test('getHeadHash returns the HEAD hash after the first commit', () => {
   const repoDir = initRepo();
 
   try {
-    git(["commit", "--allow-empty", "-m", "initial commit"], repoDir);
-    const expected = git(["rev-parse", "HEAD"], repoDir).trim();
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    const expected = git(['rev-parse', 'HEAD'], repoDir).trim();
 
     assert.equal(getHeadHash(repoDir), expected);
   } finally {
@@ -604,23 +623,23 @@ test("getHeadHash returns the HEAD hash after the first commit", () => {
   }
 });
 
-test("getGitExecutable ignores empty and relative PATH entries", () => {
+test('getGitExecutable ignores empty and relative PATH entries', () => {
   const cwdDir = createTempDir();
-  const gitName = process.platform === "win32" ? "git.exe" : "git";
+  const gitName = process.platform === 'win32' ? 'git.exe' : 'git';
   try {
-    writeFileSync(join(cwdDir, gitName), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    const modulePath = new URL("../dist/git/diff.js", import.meta.url).href;
+    writeFileSync(join(cwdDir, gitName), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const modulePath = new URL('../dist/git/diff.js', import.meta.url).href;
     const script = `import(${JSON.stringify(modulePath)}).then((m) => console.log(m.getGitExecutable()))`;
     const env = { ...process.env };
     for (const key of Object.keys(env)) {
-      if (key.toUpperCase() === "PATH" || key.toUpperCase() === "GIT_EXEC_PATH") {
+      if (key.toUpperCase() === 'PATH' || key.toUpperCase() === 'GIT_EXEC_PATH') {
         delete env[key];
       }
     }
-    env.PATH = ["", ".", process.env.PATH ?? process.env.Path ?? ""].join(delimiter);
-    const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+    env.PATH = ['', '.', process.env.PATH ?? process.env.Path ?? ''].join(delimiter);
+    const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
       cwd: cwdDir,
-      encoding: "utf-8",
+      encoding: 'utf-8',
       env,
     }).trim();
     assert.notEqual(output, join(cwdDir, gitName));
@@ -630,9 +649,9 @@ test("getGitExecutable ignores empty and relative PATH entries", () => {
   }
 });
 
-test("getGitErrorDetail prefers trimmed stderr, then message, then fallback", () => {
-  assert.equal(getGitErrorDetail({ stderr: Buffer.from("  fatal: boom\n") }, "fb"), "fatal: boom");
-  assert.equal(getGitErrorDetail({ stderr: "   \n", message: "Command failed" }, "fb"), "Command failed");
-  assert.equal(getGitErrorDetail({ message: "" }, "fb"), "fb");
-  assert.equal(getGitErrorDetail(undefined, "fb"), "fb");
+test('getGitErrorDetail prefers trimmed stderr, then message, then fallback', () => {
+  assert.equal(getGitErrorDetail({ stderr: Buffer.from('  fatal: boom\n') }, 'fb'), 'fatal: boom');
+  assert.equal(getGitErrorDetail({ stderr: '   \n', message: 'Command failed' }, 'fb'), 'Command failed');
+  assert.equal(getGitErrorDetail({ message: '' }, 'fb'), 'fb');
+  assert.equal(getGitErrorDetail(undefined, 'fb'), 'fb');
 });
