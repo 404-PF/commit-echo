@@ -210,10 +210,20 @@ export async function checkGitRepoWithSignal(signal?: AbortSignal): Promise<void
   }
 }
 
+/** Pins diff rendering so user config (e.g. `diff.mnemonicPrefix`) cannot change the `a/`/`b/` headers. */
+function diffRenderEnv(): NodeJS.ProcessEnv {
+  const count = Number.parseInt(process.env.GIT_CONFIG_COUNT ?? '0', 10) || 0;
+  return {
+    GIT_CONFIG_COUNT: String(count + 1),
+    [`GIT_CONFIG_KEY_${count}`]: 'diff.mnemonicPrefix',
+    [`GIT_CONFIG_VALUE_${count}`]: 'false',
+  };
+}
+
 function gitDiffOptions(cwd: string, extraEnv?: NodeJS.ProcessEnv) {
   return {
     cwd,
-    env: getGitEnv(extraEnv),
+    env: getGitEnv({ ...diffRenderEnv(), ...extraEnv }),
     maxBuffer: GIT_DIFF_MAX_BUFFER,
   };
 }
