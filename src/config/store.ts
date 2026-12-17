@@ -40,16 +40,18 @@ export function getBaseUrlError(value: string): string | undefined {
   return 'baseUrl must use https:// (http:// is only allowed for localhost or 127.0.0.1).';
 }
 
-/** Environment variable names for configuration overrides. Keep in sync with `loadConfig()`. */
-export const CONFIG_ENV_VARS = [
-  'COMMIT_ECHO_PROVIDER',
-  'COMMIT_ECHO_MODEL',
-  'COMMIT_ECHO_BASE_URL',
-  'COMMIT_ECHO_API_KEY',
-  'COMMIT_ECHO_HISTORY_SIZE',
-  'COMMIT_ECHO_MAX_DIFF_SIZE',
-  'COMMIT_ECHO_TEMPLATE_PATH',
-] as const;
+const ENV_VARS = {
+  provider: 'COMMIT_ECHO_PROVIDER',
+  model: 'COMMIT_ECHO_MODEL',
+  baseUrl: 'COMMIT_ECHO_BASE_URL',
+  apiKey: 'COMMIT_ECHO_API_KEY',
+  historySize: 'COMMIT_ECHO_HISTORY_SIZE',
+  maxDiffSize: 'COMMIT_ECHO_MAX_DIFF_SIZE',
+  templatePath: 'COMMIT_ECHO_TEMPLATE_PATH',
+} as const;
+
+/** Environment variable names for configuration overrides. */
+export const CONFIG_ENV_VARS = Object.values(ENV_VARS);
 
 /**
  * Returns the value if it is a positive integer number, otherwise undefined.
@@ -255,11 +257,11 @@ function validateBaseUrl(baseUrl: string, source: string): void {
 
 /** Resolves the final config by layering `COMMIT_ECHO_*` env vars over parsed file values. */
 function applyEnvOverrides(parsed: Config): Config {
-  const historySize = readPositiveIntegerEnvVar('COMMIT_ECHO_HISTORY_SIZE') ?? parsed.historySize;
-  const maxDiffSize = readPositiveIntegerEnvVar('COMMIT_ECHO_MAX_DIFF_SIZE') ?? parsed.maxDiffSize;
+  const historySize = readPositiveIntegerEnvVar(ENV_VARS.historySize) ?? parsed.historySize;
+  const maxDiffSize = readPositiveIntegerEnvVar(ENV_VARS.maxDiffSize) ?? parsed.maxDiffSize;
 
-  const envProvider = envValue('COMMIT_ECHO_PROVIDER');
-  const envBaseUrl = envValue('COMMIT_ECHO_BASE_URL');
+  const envProvider = envValue(ENV_VARS.provider);
+  const envBaseUrl = envValue(ENV_VARS.baseUrl);
   // File-stored credentials and endpoints belong to the file's provider and endpoint; don't leak them to an overridden one.
   const providerOverridden = envProvider !== undefined && envProvider !== (parsed.provider ?? '').trim();
   const storedEndpoint = trimTrailingSlashes(
@@ -271,19 +273,19 @@ function applyEnvOverrides(parsed: Config): Config {
 
   const baseUrl = (envBaseUrl ?? fileValue(parsed.baseUrl))?.trim();
   if (baseUrl) {
-    validateBaseUrl(baseUrl, envBaseUrl !== undefined ? 'COMMIT_ECHO_BASE_URL' : 'baseUrl in config file');
+    validateBaseUrl(baseUrl, envBaseUrl !== undefined ? ENV_VARS.baseUrl : 'baseUrl in config file');
   }
 
   return {
     provider: (envProvider ?? parsed.provider ?? '').trim(),
-    model: (envValue('COMMIT_ECHO_MODEL') ?? fileValue(parsed.model) ?? '').trim(),
+    model: (envValue(ENV_VARS.model) ?? fileValue(parsed.model) ?? '').trim(),
     baseUrl,
-    apiKey: (envValue('COMMIT_ECHO_API_KEY') ?? fileCredential(parsed.apiKey))?.trim(),
+    apiKey: (envValue(ENV_VARS.apiKey) ?? fileCredential(parsed.apiKey))?.trim(),
     historySize,
     maxDiffSize,
     systemPromptTemplate: parsed.systemPromptTemplate,
     userPromptTemplate: parsed.userPromptTemplate,
-    templatePath: (envValue('COMMIT_ECHO_TEMPLATE_PATH') ?? parsed.templatePath)?.trim() || undefined,
+    templatePath: (envValue(ENV_VARS.templatePath) ?? parsed.templatePath)?.trim() || undefined,
   };
 }
 
