@@ -399,14 +399,12 @@ async function persistSetup(
   }
 }
 
-async function testConfiguration(config: Config, provider: ProviderSetup, effectiveKey?: string): Promise<boolean> {
+async function testConfiguration(config: Config, provider: ProviderSetup, effectiveKey: string): Promise<boolean> {
   const testSpinner = spinner();
   testSpinner.start('Testing connection...');
   try {
-    const resolvedKey = effectiveKey ?? config.apiKey ?? process.env[provider.apiKeyEnv] ?? '';
-
     const { testConnection } = await import('../llm/client.js');
-    const modelName = await testConnection({ ...config, apiKey: resolvedKey });
+    const modelName = await testConnection({ ...config, apiKey: effectiveKey });
     testSpinner.stop(pc.green(`Connected successfully using ${pc.bold(modelName)}.`));
     return true;
   } catch (err) {
