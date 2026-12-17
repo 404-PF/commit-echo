@@ -26,8 +26,6 @@ import { installCommitHooks, uninstallCommitHooks } from '../git/hook.js';
 import type { UninstalledCommitHooks } from '../git/hook.js';
 import { getErrorMessage } from '../utils/errors.js';
 
-export { trimTrailingSlashes as normalizeBaseUrl };
-
 export function buildApiKeyPrompt(existingKey: string, apiKeyEnv: string) {
   return {
     message:
