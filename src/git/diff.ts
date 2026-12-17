@@ -190,6 +190,10 @@ export function checkGitRepo(): void {
   }
 }
 
+function abortErrorFor(signal: AbortSignal, fallbackMessage: string): Error {
+  return signal.reason instanceof Error ? signal.reason : new Error(fallbackMessage);
+}
+
 export async function checkGitRepoWithSignal(signal?: AbortSignal): Promise<void> {
   const executable = getGitExecutable();
   try {
@@ -199,7 +203,7 @@ export async function checkGitRepoWithSignal(signal?: AbortSignal): Promise<void
     });
   } catch (err) {
     if (signal?.aborted) {
-      throw signal.reason instanceof Error ? signal.reason : new Error('Git repository check was cancelled');
+      throw abortErrorFor(signal, 'Git repository check was cancelled');
     }
 
     throw toGitRepoCheckError(err);
@@ -235,7 +239,7 @@ export async function getStagedDiffWithSignal(
     return toDiffResult(stdout);
   } catch (err) {
     if (signal?.aborted) {
-      throw signal.reason instanceof Error ? signal.reason : new Error('Git staged diff was cancelled');
+      throw abortErrorFor(signal, 'Git staged diff was cancelled');
     }
     throw err;
   }
