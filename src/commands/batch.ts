@@ -5,7 +5,7 @@ import pc from 'picocolors';
 import { generateSuggestions } from '../llm/client.js';
 import { loadConfigOrReport, requireApiKeyOrReport } from './preflight.js';
 import { buildProfile, recordCommitInHistory } from '../history/store.js';
-import { getStagedDiff, hasUnstagedChanges } from '../git/diff.js';
+import { getGitErrorDetail, getStagedDiff, hasUnstagedChanges } from '../git/diff.js';
 import type { CommitResult } from '../git/diff.js';
 import { showVerboseInfo, commitVerifiedStagedDiff } from './suggest.js';
 import { displaySuggestions, truncateLabel } from '../utils/format.js';
@@ -65,11 +65,6 @@ export function findGitRepositories(rootDir: string, recursive: boolean): string
  */
 export function resolveCustomBody(customBody: string): string | undefined {
   return customBody.trim() ? customBody : undefined;
-}
-
-function describeGitError(err: unknown): string {
-  const error = err as { stderr?: Buffer | string };
-  return error.stderr ? String(error.stderr).trim() : err instanceof Error ? err.message : String(err);
 }
 
 /**
@@ -216,7 +211,7 @@ export async function batchCommand(
     try {
       stagedDiff = getStagedDiff(repoPath);
     } catch (err) {
-      const msg = `Staged diff check failed: ${describeGitError(err)}`;
+      const msg = `Staged diff check failed: ${getGitErrorDetail(err, String(err))}`;
       console.log(`    ${pc.red(`✖ ${msg}`)}\n`);
       record('failed', msg);
       continue;
@@ -227,7 +222,7 @@ export async function batchCommand(
       try {
         hasUnstaged = hasUnstagedChanges(repoPath);
       } catch (err) {
-        const msg = `Unstaged diff check failed: ${describeGitError(err)}`;
+        const msg = `Unstaged diff check failed: ${getGitErrorDetail(err, String(err))}`;
         console.log(`    ${pc.red(`✖ ${msg}`)}\n`);
         record('failed', msg);
         continue;

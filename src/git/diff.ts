@@ -164,13 +164,17 @@ export function runGitSync(args: string[], options: GitSyncOptions = {}): string
   return execFileSync(getGitExecutable(), args, { encoding: 'utf-8', ...options });
 }
 
+export function getGitErrorDetail(err: unknown, fallback: string): string {
+  const { stderr, message } = (err ?? {}) as { stderr?: Buffer | string; message?: unknown };
+  const detail = stderr ? String(stderr).trim() : '';
+  return detail || (typeof message === 'string' ? message : '') || fallback;
+}
+
 function toGitRepoCheckError(err: unknown): Error {
-  const nodeErr = err as NodeJS.ErrnoException & { stderr?: string };
   if (hasErrorCode(err, 'ENOENT')) {
     return new Error('git is not installed or not found in a supported location');
   }
-  const stderr = nodeErr.stderr?.trim();
-  return new Error(stderr || 'Not a git repository');
+  return new Error(getGitErrorDetail(err, 'Not a git repository'));
 }
 
 function toDiffResult(diff: string): DiffResult {
@@ -276,9 +280,7 @@ export function hasCommits(): boolean {
       return false;
     }
 
-    const nodeErr = err as NodeJS.ErrnoException & { stderr?: string };
-    const stderr = nodeErr.stderr?.trim();
-    throw new Error(stderr || nodeErr.message || 'Failed to inspect git history');
+    throw new Error(getGitErrorDetail(err, 'Failed to inspect git history'));
   }
 }
 

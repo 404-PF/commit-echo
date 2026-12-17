@@ -16,6 +16,7 @@ import {
   commit,
   createIndexSnapshot,
   getBranchName,
+  getGitErrorDetail,
   getHeadHash,
   getLastCommitMessage,
   getStagedDiff,
@@ -627,4 +628,11 @@ test("getGitExecutable ignores empty and relative PATH entries", () => {
   } finally {
     rmSync(cwdDir, { recursive: true, force: true });
   }
+});
+
+test("getGitErrorDetail prefers trimmed stderr, then message, then fallback", () => {
+  assert.equal(getGitErrorDetail({ stderr: Buffer.from("  fatal: boom\n") }, "fb"), "fatal: boom");
+  assert.equal(getGitErrorDetail({ stderr: "   \n", message: "Command failed" }, "fb"), "Command failed");
+  assert.equal(getGitErrorDetail({ message: "" }, "fb"), "fb");
+  assert.equal(getGitErrorDetail(undefined, "fb"), "fb");
 });
