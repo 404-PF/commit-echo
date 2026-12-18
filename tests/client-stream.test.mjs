@@ -24,26 +24,22 @@ test('generateSuggestionsStream rejects an empty model before calling the provid
   };
 
   try {
-    await assert.rejects(
-      async () => {
-        for await (const _event of generateSuggestionsStream(
-          {
-            provider: '__custom__',
-            model: '',
-            baseUrl: 'http://127.0.0.1/v1',
-            apiKey: 'test-key',
-            historySize: 5,
-            maxDiffSize: 100_000,
-          },
-          'diff --git a/file.txt b/file.txt\n',
-          emptyProfile,
-          'test-key',
-        )) {
-          // drain the stream
-        }
-      },
-      /No model configured/,
-    );
+    await assert.rejects(async () => {
+      for await (const _event of generateSuggestionsStream(
+        {
+          provider: '__custom__',
+          model: '',
+          baseUrl: 'http://127.0.0.1/v1',
+          apiKey: 'test-key',
+          historySize: 5,
+          maxDiffSize: 100_000,
+        },
+        'diff --git a/file.txt b/file.txt\n',
+        { profile: emptyProfile, apiKey: 'test-key' },
+      )) {
+        // drain the stream
+      }
+    }, /No model configured/);
     assert.equal(fetchCalls, 0);
   } finally {
     globalThis.fetch = originalFetch;
@@ -75,19 +71,19 @@ test('generateSuggestionsStream yields reasoning separately from visible content
         maxDiffSize: 100_000,
       },
       'diff --git a/file.txt b/file.txt\n',
-      emptyProfile,
-      'test-key',
+      { profile: emptyProfile, apiKey: 'test-key' },
     )) {
       events.push(event);
     }
 
     assert.equal(events[0]?.kind, 'meta');
     assert.equal(events[0]?.truncation, undefined);
-    assert.deepEqual(events.filter((event) => event.kind === 'reasoning'), [{ kind: 'reasoning', text: 'thinking' }]);
+    assert.deepEqual(
+      events.filter((event) => event.kind === 'reasoning'),
+      [{ kind: 'reasoning', text: 'thinking' }],
+    );
 
-    const chunks = events
-      .filter((event) => event.kind === 'text')
-      .map((event) => event.text);
+    const chunks = events.filter((event) => event.kind === 'text').map((event) => event.text);
     assert.equal(chunks.join(''), '1. feat: stream test');
   } finally {
     globalThis.fetch = originalFetch;
@@ -118,8 +114,7 @@ test('generateSuggestionsStream yields model from provider stream', async () => 
         maxDiffSize: 100_000,
       },
       'diff --git a/file.txt b/file.txt\n',
-      emptyProfile,
-      'test-key',
+      { profile: emptyProfile, apiKey: 'test-key' },
     )) {
       events.push(event);
     }
@@ -135,11 +130,7 @@ test('generateSuggestionsStream meta includes truncation info', async () => {
   const originalFetch = globalThis.fetch;
   const largeDiff = `diff --git a/big.txt b/big.txt\n${'x'.repeat(200)}`;
 
-  globalThis.fetch = async () =>
-    new Response(
-      streamFromChunks(['data: [DONE]\n']),
-      { status: 200 },
-    );
+  globalThis.fetch = async () => new Response(streamFromChunks(['data: [DONE]\n']), { status: 200 });
 
   try {
     const events = [];
@@ -153,8 +144,7 @@ test('generateSuggestionsStream meta includes truncation info', async () => {
         maxDiffSize: 50,
       },
       largeDiff,
-      emptyProfile,
-      'test-key',
+      { profile: emptyProfile, apiKey: 'test-key' },
     )) {
       events.push(event);
     }

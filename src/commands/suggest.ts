@@ -247,7 +247,7 @@ async function generateStreamingSuggestions(
     process.stdout.write(text);
   };
   try {
-    for await (const event of generateSuggestionsStream(config, diff, profile, apiKey, streamProvider)) {
+    for await (const event of generateSuggestionsStream(config, diff, { profile, apiKey, provider: streamProvider })) {
       if (event.kind === 'meta') {
         generatedTruncation = event.truncation;
         continue;
@@ -305,7 +305,7 @@ async function generateWithSpinner(
   genSpinner.start('Generating commit suggestions...');
 
   try {
-    const result = await generateSuggestions(config, diff, profile, apiKey);
+    const result = await generateSuggestions(config, diff, { profile, apiKey });
     genSpinner.stop(pc.green('Suggestions generated:'));
     return { ok: true, suggestions: result.suggestions, model: result.model, truncation: result.truncation };
   } catch (err) {

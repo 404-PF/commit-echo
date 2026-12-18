@@ -1219,7 +1219,7 @@ test('runPrepareCommitMsgHook times out LLM work without changing the message', 
       }),
       getStagedDiff: () => ({ diff: 'diff --git a/file b/file\n+hello', hasChanges: true, staged: true }),
       buildProfile: async () => MOCK_PROFILE,
-      generateSuggestions: async (_config, _diff, _profile, _apiKey, signal) =>
+      generateSuggestions: async (_config, _diff, { signal }) =>
         new Promise((_resolve, reject) => {
           signal?.addEventListener(
             'abort',

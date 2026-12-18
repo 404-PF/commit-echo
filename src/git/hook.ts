@@ -730,7 +730,7 @@ async function generateHookMessage(
   const profile = await deps.buildProfile(config.historySize);
   deadline.ensureWithinDeadline();
 
-  const { suggestions } = await deps.generateSuggestions(config, diffResult.diff, profile, undefined, deadline.signal);
+  const { suggestions } = await deps.generateSuggestions(config, diffResult.diff, { profile, signal: deadline.signal });
   deadline.ensureWithinDeadline();
 
   const selected = suggestions[0];
