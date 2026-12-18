@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { platform, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+
+import { configDirFor } from '../helpers/config-dir.mjs';
 
 function listen(server) {
   return new Promise((resolve) => {
@@ -197,14 +199,6 @@ function runNodeProcess(args, { cwd, env }, label) {
       resolve({ code, signal, stdout, stderr });
     });
   });
-}
-
-function configDirFor(home) {
-  return platform() === 'darwin'
-    ? join(home, 'Library', 'Application Support', 'commit-echo')
-    : platform() === 'win32'
-      ? join(home, 'AppData', 'Roaming', 'commit-echo')
-      : join(home, '.config', 'commit-echo');
 }
 
 function cliEnvFor(home) {

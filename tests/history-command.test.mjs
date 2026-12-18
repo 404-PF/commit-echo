@@ -1,21 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir, platform } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { assertFriendlyCommandError, assertJsonCommandError, writeInvalidConfig } from './cli-error-helpers.mjs';
+import { configDirFor } from './helpers/config-dir.mjs';
+import { withTempHome } from './helpers/temp-home.mjs';
 
 const execFileAsync = promisify(execFile);
-
-function configDirFor(homeDir) {
-  return platform() === 'darwin'
-    ? join(homeDir, 'Library', 'Application Support', 'commit-echo')
-    : platform() === 'win32'
-      ? join(homeDir, 'AppData', 'Roaming', 'commit-echo')
-      : join(homeDir, '.config', 'commit-echo');
-}
 
 function envFor(homeDir) {
   return {
@@ -72,16 +65,6 @@ function writeHistory(homeDir, messages) {
       .join('\n') + '\n',
     'utf-8',
   );
-}
-
-async function withTempHome(callback) {
-  const homeDir = mkdtempSync(join(tmpdir(), 'commit-echo-home-'));
-
-  try {
-    return await callback(homeDir);
-  } finally {
-    rmSync(homeDir, { recursive: true, force: true });
-  }
 }
 
 test('history command asks users to initialize when no configuration exists', async () => {

@@ -6,22 +6,8 @@ import { join } from 'node:path';
 
 import { appendEntry, recordCommitInHistory } from '../dist/history/store.js';
 import { acquireHistoryLock, restoreDetachedHistoryLock } from '../dist/history/lock.js';
-
-function configDirFor(home) {
-  return platform() === 'darwin'
-    ? join(home, 'Library', 'Application Support', 'commit-echo')
-    : platform() === 'win32'
-      ? join(home, 'AppData', 'Roaming', 'commit-echo')
-      : join(home, '.config', 'commit-echo');
-}
-
-function restoreEnv(name, value) {
-  if (value === undefined) {
-    delete process.env[name];
-  } else {
-    process.env[name] = value;
-  }
-}
+import { configDirFor } from './helpers/config-dir.mjs';
+import { restoreEnv } from './helpers/env.mjs';
 
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));

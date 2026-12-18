@@ -1,21 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
-function createTempDir(prefix) {
-  return realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
-}
-
-function git(args, cwd) {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf-8',
-    stdio: 'pipe',
-  });
-}
+import { createTempDir, git } from './helpers/git.mjs';
 
 test('suggest exits early with a clear message in a git repo with no commits', () => {
   const repoDir = createTempDir('commit-echo-empty-repo-');

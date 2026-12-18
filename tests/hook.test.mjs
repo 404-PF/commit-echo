@@ -19,6 +19,7 @@ import {
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
+import { git } from './helpers/git.mjs';
 import {
   buildHookCommitMessage,
   buildPostCommitHookScript,
@@ -41,14 +42,6 @@ const MOCK_PROFILE = {
   usesBodyRate: 0,
   totalCommits: 0,
 };
-
-function git(args, cwd) {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf-8',
-    stdio: 'pipe',
-  });
-}
 
 function initRepo() {
   const repoDir = mkdtempSync(join(tmpdir(), 'commit-echo-hook-test-'));

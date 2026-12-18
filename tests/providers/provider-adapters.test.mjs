@@ -4,6 +4,7 @@ import test from 'node:test';
 import { AnthropicProvider } from '../../dist/providers/anthropic.js';
 import { CohereProvider } from '../../dist/providers/cohere.js';
 import { OpenAICompatibleProvider } from '../../dist/providers/openai-compatible.js';
+import { collectChunks } from '../helpers/collect-chunks.mjs';
 
 const originalFetch = globalThis.fetch;
 const originalSetTimeout = globalThis.setTimeout;
@@ -32,14 +33,6 @@ function abortOnSignal() {
     new Promise((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
     });
-}
-
-async function collectChunks(stream) {
-  const chunks = [];
-  for await (const chunk of stream) {
-    chunks.push(chunk);
-  }
-  return chunks;
 }
 
 test('AnthropicProvider complete builds the expected request and trims the response', async (t) => {

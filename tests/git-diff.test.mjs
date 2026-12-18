@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
 import test from 'node:test';
 
@@ -18,16 +17,10 @@ import {
   hasCommits,
 } from '../dist/git/diff.js';
 
-function createTempDir() {
-  return realpathSync.native(mkdtempSync(join(tmpdir(), 'commit-echo-git-diff-test-')));
-}
+import { createTempDir as createRealTempDir, git } from './helpers/git.mjs';
 
-function git(args, cwd) {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf-8',
-    stdio: 'pipe',
-  });
+function createTempDir() {
+  return createRealTempDir('commit-echo-git-diff-test-');
 }
 
 function createLargeDiffText() {

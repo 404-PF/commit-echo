@@ -2,16 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { platform, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-function configDirFor(home) {
-  return platform() === 'darwin'
-    ? join(home, 'Library', 'Application Support', 'commit-echo')
-    : platform() === 'win32'
-      ? join(home, 'AppData', 'Roaming', 'commit-echo')
-      : join(home, '.config', 'commit-echo');
-}
+import { configDirFor } from '../helpers/config-dir.mjs';
 
 test('COMMIT_ECHO_PROVIDER override hides stored OpenAI key and endpoint in config output', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'commit-echo-override-'));

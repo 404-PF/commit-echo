@@ -5,20 +5,13 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getConfigDir } from '../dist/config/store.js';
 import { appendEntry, buildProfile, countEntries, loadEntries, readHistoryChunk } from '../dist/history/store.js';
+import { restoreEnv } from './helpers/env.mjs';
 
 function writeHistory(lines, { trailingNewline = true, lineEnding = '\n' } = {}) {
   const configDir = getConfigDir();
   mkdirSync(configDir, { recursive: true });
   const content = lines.join(lineEnding) + (trailingNewline ? lineEnding : '');
   writeFileSync(join(configDir, 'history.jsonl'), content, 'utf-8');
-}
-
-function restoreEnv(name, value) {
-  if (value === undefined) {
-    delete process.env[name];
-  } else {
-    process.env[name] = value;
-  }
 }
 
 function validEntry(message, timestamp) {

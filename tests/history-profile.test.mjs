@@ -1,18 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { platform, tmpdir } from 'node:os';
 
 import { buildProfile, formatProfile } from '../dist/history/store.js';
-
-function configDirFor(homeDir) {
-  return platform() === 'darwin'
-    ? join(homeDir, 'Library', 'Application Support', 'commit-echo')
-    : platform() === 'win32'
-      ? join(homeDir, 'AppData', 'Roaming', 'commit-echo')
-      : join(homeDir, '.config', 'commit-echo');
-}
+import { configDirFor } from './helpers/config-dir.mjs';
+import { restoreEnv } from './helpers/env.mjs';
 
 function writeHistory(homeDir, messages) {
   const configDir = configDirFor(homeDir);
@@ -33,14 +27,6 @@ function writeHistory(homeDir, messages) {
       .join('\n') + '\n',
     'utf-8',
   );
-}
-
-function restoreEnv(name, value) {
-  if (value === undefined) {
-    delete process.env[name];
-  } else {
-    process.env[name] = value;
-  }
 }
 
 async function withTempHome(callback) {
