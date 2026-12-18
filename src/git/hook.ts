@@ -707,9 +707,11 @@ async function generateHookMessage(
   let config: Config | null;
   try {
     config = await deps.loadConfig();
-  } catch {
+  } catch (err) {
     deadline.ensureWithinDeadline();
-    config = null;
+    deps.warn(`commit-echo hook: could not load configuration: ${getErrorMessage(err)}; skipping.`);
+    await clearPendingEntryFile(deps.removePendingEntryFile);
+    return null;
   }
   deadline.ensureWithinDeadline();
 
