@@ -306,8 +306,7 @@ export async function readResponseJsonWithTimeout<T>(
   response: Response,
   controller: AbortController,
   label: string,
-  timeoutMs = DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
 ): Promise<T> {
-  const text = await readResponseTextWithTimeout(response, controller, label, timeoutMs);
+  const text = await readResponseTextWithTimeout(response, controller, label);
   return JSON.parse(text) as T;
 }
