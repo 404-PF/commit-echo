@@ -266,44 +266,29 @@ export async function batchCommand(
     console.log('');
     displaySuggestions(suggestions, '    ', '      ');
 
-    if (options.yes) {
-      // Unattended mode: auto-select first suggestion and commit
-      const first = suggestions[0];
-      if (!first) {
-        console.log(`    ${pc.yellow('↻ No suggestions generated, skipping')}`);
-        record('skipped', 'No suggestions');
-        console.log('');
-        continue;
-      }
-
-      const outcome = await commitAndRecord(repoPath, diff, first.message, first.body, config);
-      if (outcome.ok) {
-        record('success', first.message);
-      } else {
-        record('failed', outcome.message);
-        console.log('');
-        continue;
-      }
-    } else if (suggestions.length > 0) {
-      // Interactive mode: prompt per repo
-      const pick = await promptForRepoCommit(repoName, suggestions);
-      if (pick.status !== 'selected') {
-        record(pick.status, pick.message);
-        console.log('');
-        continue;
-      }
-
-      const outcome = await commitAndRecord(repoPath, diff, pick.message, pick.body, config);
-      if (outcome.ok) {
-        record('success', pick.message);
-      } else {
-        record('failed', outcome.message);
-        console.log('');
-        continue;
-      }
-    } else {
+    const first = suggestions[0];
+    if (!first) {
       console.log(`    ${pc.yellow('↻ No suggestions generated, skipping')}`);
       record('skipped', 'No suggestions');
+      console.log('');
+      continue;
+    }
+
+    // Unattended mode auto-selects the first suggestion; otherwise prompt per repo
+    const pick: RepoPromptOutcome = options.yes
+      ? { status: 'selected', message: first.message, body: first.body }
+      : await promptForRepoCommit(repoName, suggestions);
+    if (pick.status !== 'selected') {
+      record(pick.status, pick.message);
+      console.log('');
+      continue;
+    }
+
+    const outcome = await commitAndRecord(repoPath, diff, pick.message, pick.body, config);
+    if (outcome.ok) {
+      record('success', pick.message);
+    } else {
+      record('failed', outcome.message);
     }
 
     console.log('');
