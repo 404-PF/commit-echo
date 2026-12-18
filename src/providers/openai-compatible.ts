@@ -98,7 +98,7 @@ export class OpenAICompatibleProvider implements Provider {
       responseLabel: 'OpenAI-compatible streaming response',
     });
 
-    let reasoning = '';
+    let bufferedReasoningChars = 0;
     let hasVisibleContent = false;
 
     yield* streamSseResponse(
@@ -113,13 +113,13 @@ export class OpenAICompatibleProvider implements Provider {
         }
         if (parsed.text) {
           hasVisibleContent = true;
-          reasoning = '';
+          bufferedReasoningChars = 0;
           chunks.push({ kind: 'text', text: parsed.text });
         } else if (parsed.reasoning && !hasVisibleContent) {
-          if (reasoning.length + parsed.reasoning.length > MAX_BUFFERED_REASONING_CHARS) {
+          if (bufferedReasoningChars + parsed.reasoning.length > MAX_BUFFERED_REASONING_CHARS) {
             throw new Error('OpenAI-compatible reasoning stream exceeded the 1 MiB buffer limit');
           }
-          reasoning += parsed.reasoning;
+          bufferedReasoningChars += parsed.reasoning.length;
           chunks.push({ kind: 'reasoning', text: parsed.reasoning });
         }
         if (chunks.length > 0) {
