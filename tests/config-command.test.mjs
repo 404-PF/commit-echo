@@ -1,23 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir, platform } from 'node:os';
+import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { platform } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { maskApiKey } from '../dist/commands/config.js';
 import { resolveApiKey } from '../dist/llm/client.js';
 import { assertFriendlyCommandError, assertJsonCommandError, writeInvalidConfig } from './cli-error-helpers.mjs';
+import { configDirFor } from './helpers/config-dir.mjs';
+import { withTempHome } from './helpers/temp-home.mjs';
 const execFileAsync = promisify(execFile);
-
-/** Resolves the platform-specific commit-echo config directory for an isolated home. */
-function configDirFor(homeDir) {
-  return platform() === 'darwin'
-    ? join(homeDir, 'Library', 'Application Support', 'commit-echo')
-    : platform() === 'win32'
-      ? join(homeDir, 'AppData', 'Roaming', 'commit-echo')
-      : join(homeDir, '.config', 'commit-echo');
-}
 
 /** Builds an environment that keeps config reads inside the test home directory. */
 function envFor(homeDir) {
@@ -75,17 +68,6 @@ function writeConfig(homeDir, overrides = {}) {
 
 function readConfig(homeDir) {
   return JSON.parse(readFileSync(join(configDirFor(homeDir), 'config.json'), 'utf-8'));
-}
-
-/** Creates and removes a temporary home directory around a config command test. */
-async function withTempHome(callback) {
-  const homeDir = mkdtempSync(join(tmpdir(), 'commit-echo-home-'));
-
-  try {
-    return await callback(homeDir);
-  } finally {
-    rmSync(homeDir, { recursive: true, force: true });
-  }
 }
 
 test('config command asks users to initialize when no configuration exists', async () => {

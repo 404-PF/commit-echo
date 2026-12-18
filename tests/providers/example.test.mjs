@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ExampleProvider } from '../../dist/providers/example.js';
+import { collectChunks } from '../helpers/collect-chunks.mjs';
 
 const originalSetTimeout = globalThis.setTimeout;
 
@@ -12,14 +13,6 @@ function forceImmediateTimeout(t) {
   t.after(() => {
     globalThis.setTimeout = originalSetTimeout;
   });
-}
-
-async function collectChunks(stream) {
-  const chunks = [];
-  for await (const chunk of stream) {
-    chunks.push(chunk);
-  }
-  return chunks;
 }
 
 test('ExampleProvider complete returns a ChatResult with the model and canned content', async () => {

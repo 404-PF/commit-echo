@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,12 +9,10 @@ import { batchCommand } from '../dist/commands/batch.js';
 import { generateSuggestionsStream } from '../dist/llm/client.js';
 import { CONFIG_ENV_VARS, getConfigPath, getHistoryPath, invalidateConfigCache } from '../dist/config/store.js';
 
+import { git } from './helpers/git.mjs';
+
 function createTempDir(prefix) {
   return mkdtempSync(join(tmpdir(), prefix));
-}
-
-function git(args, cwd) {
-  return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: 'pipe' });
 }
 
 function initRepo(root, name, branch, message) {

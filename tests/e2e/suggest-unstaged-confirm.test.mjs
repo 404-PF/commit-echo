@@ -3,16 +3,10 @@ import test from 'node:test';
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { platform, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-function configDirFor(home) {
-  return platform() === 'darwin'
-    ? join(home, 'Library', 'Application Support', 'commit-echo')
-    : platform() === 'win32'
-      ? join(home, 'AppData', 'Roaming', 'commit-echo')
-      : join(home, '.config', 'commit-echo');
-}
+import { configDirFor } from '../helpers/config-dir.mjs';
 
 function onceExit(child) {
   return new Promise((resolve, reject) => {

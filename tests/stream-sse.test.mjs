@@ -5,6 +5,7 @@ import { parseAnthropicSseLine, parseOpenAiSseLine, SSE_STREAM_END, streamSseRes
 import { AnthropicProvider } from '../dist/providers/anthropic.js';
 import { OpenAICompatibleProvider } from '../dist/providers/openai-compatible.js';
 import { streamFromChunks } from './helpers/stream-from-chunks.mjs';
+import { collectChunks as drainStream } from './helpers/collect-chunks.mjs';
 
 const OPENAI_TEST_PARAMS = {
   model: 'gpt-4o',
@@ -42,11 +43,7 @@ function responseFromChunks(chunks) {
 }
 
 async function collectChunks(provider, params) {
-  const chunks = [];
-  for await (const chunk of provider.completeStream(params)) {
-    chunks.push(chunk);
-  }
-  return chunks;
+  return drainStream(provider.completeStream(params));
 }
 
 const collectStream = collectChunks;
