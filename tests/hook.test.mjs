@@ -1361,6 +1361,38 @@ test('runPrepareCommitMsgHook applies its deadline to config loading', async () 
   assert.equal(configLoaded, true);
 });
 
+test('runPrepareCommitMsgHook reports the underlying error when config loading fails', async () => {
+  let warning = '';
+  let pendingRemoved = false;
+
+  await runPrepareCommitMsgHook(
+    { messageFile: '/tmp/commit-echo-config-error-test', source: 'template' },
+    {
+      checkGitRepo: () => {},
+      loadConfig: async () => {
+        throw new Error('baseUrl must use https');
+      },
+      getStagedDiff: () => {
+        throw new Error('staged diff should not run after config load fails');
+      },
+      buildProfile: async () => MOCK_PROFILE,
+      generateSuggestions: async () => ({ suggestions: [] }),
+      readMessageFile: async () => '',
+      writeMessageFile: async () => {},
+      writePendingEntryFile: async () => {},
+      removePendingEntryFile: async () => {
+        pendingRemoved = true;
+      },
+      warn: (message) => {
+        warning = message;
+      },
+    },
+  );
+
+  assert.equal(warning, 'commit-echo hook: could not load configuration: baseUrl must use https; skipping.');
+  assert.equal(pendingRemoved, true);
+});
+
 function waitForWriteStart(writeStarted) {
   let timer;
   const timeout = new Promise((_, reject) => {
