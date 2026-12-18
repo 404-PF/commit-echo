@@ -45,18 +45,24 @@ export function assertModelConfigured(config: Config): void {
 const SUGGESTION_TEMPERATURE = DEFAULT_CHAT_TEMPERATURE;
 const SUGGESTION_MAX_TOKENS = DEFAULT_CHAT_MAX_TOKENS;
 
-export interface SuggestionOptions {
+interface BaseSuggestionOptions {
   profile?: StyleProfile;
   apiKey?: string;
-  signal?: AbortSignal;
   cwd?: string;
+}
+
+export interface SuggestionOptions extends BaseSuggestionOptions {
+  signal?: AbortSignal;
+}
+
+export interface SuggestionStreamOptions extends BaseSuggestionOptions {
   provider?: Provider;
 }
 
 async function prepareSuggestionRequest(
   config: Config,
   diff: string,
-  options: SuggestionOptions,
+  options: BaseSuggestionOptions,
 ): Promise<{
   profile: StyleProfile;
   truncation: TruncationInfo;
@@ -145,7 +151,7 @@ export type SuggestionStreamEvent =
 export async function* generateSuggestionsStream(
   config: Config,
   diff: string,
-  options: SuggestionOptions = {},
+  options: SuggestionStreamOptions = {},
 ): AsyncGenerator<SuggestionStreamEvent> {
   const { truncation, messages, apiKey } = await prepareSuggestionRequest(config, diff, options);
 
