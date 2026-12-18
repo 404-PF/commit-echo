@@ -709,7 +709,11 @@ async function generateHookMessage(
     config = await deps.loadConfig();
   } catch (err) {
     deadline.ensureWithinDeadline();
-    deps.warn(`commit-echo hook: could not load configuration: ${getErrorMessage(err)}; skipping.`);
+    if (hasErrorCode(err, 'ENOENT')) {
+      deps.warn('commit-echo hook: no configuration found; skipping.');
+    } else {
+      deps.warn(`commit-echo hook: could not load configuration: ${getErrorMessage(err)}; skipping.`);
+    }
     await clearPendingEntryFile(deps.removePendingEntryFile);
     return null;
   }
