@@ -704,33 +704,25 @@ async function generateHookMessage(
   await deps.checkGitRepo(deadline.signal);
   deadline.ensureWithinDeadline();
 
-  let config: Config | null;
+  let config: Config;
   try {
     config = await deps.loadConfig();
   } catch (err) {
     deadline.ensureWithinDeadline();
-    if (hasErrorCode(err, 'ENOENT')) {
-      deps.warn('commit-echo hook: no configuration found; skipping.');
-    } else {
-      deps.warn(`commit-echo hook: could not load configuration: ${getErrorMessage(err)}; skipping.`);
-    }
-    await clearPendingEntryFile(deps.removePendingEntryFile);
-    return null;
+    return skipHook(
+      deps,
+      hasErrorCode(err, 'ENOENT')
+        ? 'commit-echo hook: no configuration found; skipping.'
+        : `commit-echo hook: could not load configuration: ${getErrorMessage(err)}; skipping.`,
+    );
   }
   deadline.ensureWithinDeadline();
-
-  if (!config) {
-    deps.warn('commit-echo hook: no configuration found; skipping.');
-    await clearPendingEntryFile(deps.removePendingEntryFile);
-    return null;
-  }
 
   const diffResult = await deps.getStagedDiff(deadline.signal);
   deadline.ensureWithinDeadline();
 
   if (!diffResult.hasChanges) {
-    await clearPendingEntryFile(deps.removePendingEntryFile);
-    return null;
+    return skipHook(deps);
   }
 
   const profile = await deps.buildProfile(config.historySize);
@@ -741,12 +733,18 @@ async function generateHookMessage(
 
   const selected = suggestions[0];
   if (!selected) {
-    deps.warn('commit-echo hook: no suggestions were generated; leaving commit message unchanged.');
-    await clearPendingEntryFile(deps.removePendingEntryFile);
-    return null;
+    return skipHook(deps, 'commit-echo hook: no suggestions were generated; leaving commit message unchanged.');
   }
 
   return { config, diff: diffResult.diff, selected };
+}
+
+async function skipHook(deps: PrepareCommitMsgHookDeps, warning?: string): Promise<null> {
+  if (warning) {
+    deps.warn(warning);
+  }
+  await clearPendingEntryFile(deps.removePendingEntryFile);
+  return null;
 }
 
 async function settleTimedOutHookOperation({
