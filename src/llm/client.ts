@@ -1,4 +1,12 @@
-import type { ChatMessage, Config, Provider, Suggestion, StyleProfile, TruncationInfo } from '../types.js';
+import type {
+  ChatMessage,
+  Config,
+  Provider,
+  ProviderStreamChunk,
+  Suggestion,
+  StyleProfile,
+  TruncationInfo,
+} from '../types.js';
 import { CUSTOM_API_KEY_ENV, CUSTOM_PROVIDER_KEY, getProviderInfo } from '../providers/index.js';
 import { complete, completeStream } from '../providers/index.js';
 import { resolvePrompts, toSuggestions, NO_SUGGESTIONS_ERROR, truncateDiff } from './prompt.js';
@@ -132,11 +140,7 @@ export async function generateSuggestions(
   };
 }
 
-export type SuggestionStreamEvent =
-  | { kind: 'meta'; truncation?: TruncationInfo }
-  | { kind: 'model'; model: string }
-  | { kind: 'reasoning'; text: string }
-  | { kind: 'text'; text: string };
+export type SuggestionStreamEvent = { kind: 'meta'; truncation?: TruncationInfo } | ProviderStreamChunk;
 
 /**
  * Stream commit suggestions from the LLM provider.
@@ -178,17 +182,7 @@ export async function* generateSuggestionsStream(
     provider,
   );
 
-  for await (const chunk of stream) {
-    if (chunk.kind === 'model') {
-      yield { kind: 'model', model: chunk.model };
-      continue;
-    }
-    if (chunk.kind === 'reasoning') {
-      yield { kind: 'reasoning', text: chunk.text };
-      continue;
-    }
-    yield { kind: 'text', text: chunk.text };
-  }
+  yield* stream;
 }
 
 export async function testConnection(config: Config): Promise<string> {
