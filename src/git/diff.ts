@@ -214,6 +214,11 @@ export async function checkGitRepoWithSignal(signal?: AbortSignal): Promise<void
   }
 }
 
+/** Pins diff rendering so user config (e.g. `diff.mnemonicPrefix`) cannot change the `a/`/`b/` headers. */
+function withDiffRendering(args: string[]): string[] {
+  return ['-c', 'diff.mnemonicPrefix=false', ...args];
+}
+
 function gitDiffOptions(cwd: string, extraEnv?: NodeJS.ProcessEnv) {
   return {
     cwd,
@@ -235,10 +240,14 @@ export async function getStagedDiffWithSignal(
   signal?: AbortSignal,
 ): Promise<DiffResult> {
   try {
-    const { stdout } = await execFileAsync(getGitExecutable(), ['diff', '--cached', '--no-color', '--no-ext-diff'], {
-      ...stagedDiffOptions(cwd, indexFile),
-      signal,
-    });
+    const { stdout } = await execFileAsync(
+      getGitExecutable(),
+      withDiffRendering(['diff', '--cached', '--no-color', '--no-ext-diff']),
+      {
+        ...stagedDiffOptions(cwd, indexFile),
+        signal,
+      },
+    );
 
     return toDiffResult(stdout);
   } catch (err) {
@@ -286,7 +295,10 @@ export function hasCommits(): boolean {
 
 export function getStagedDiff(cwd = process.cwd(), indexFile?: string): DiffResult {
   return toDiffResult(
-    runGitSync(['diff', '--cached', '--no-color', '--no-ext-diff'], stagedDiffOptions(cwd, indexFile)),
+    runGitSync(
+      withDiffRendering(['diff', '--cached', '--no-color', '--no-ext-diff']),
+      stagedDiffOptions(cwd, indexFile),
+    ),
   );
 }
 
@@ -375,7 +387,10 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
     const options = gitDiffOptions(repoRoot, { GIT_INDEX_FILE: tempIndex });
     stageIntentToAddInTempIndex(repoRoot, pathspecs, options.env);
 
-    return runGitSync(['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--', ...pathspecs], options);
+    return runGitSync(
+      withDiffRendering(['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--', ...pathspecs]),
+      options,
+    );
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
@@ -416,7 +431,7 @@ function joinDiffParts(parts: string[]): string {
 export function getUnstagedDiff(cwd = process.cwd()): DiffResult {
   const repoRoot = resolveRepoTopLevel(cwd);
   const untrackedAwareDiff = getUntrackedDiff(repoRoot, cwd);
-  const trackedDiff = runGitSync(['diff', '--no-color', '--no-ext-diff'], gitDiffOptions(repoRoot));
+  const trackedDiff = runGitSync(withDiffRendering(['diff', '--no-color', '--no-ext-diff']), gitDiffOptions(repoRoot));
   const parts = [trackedDiff, untrackedAwareDiff].filter((part) => part.trim().length > 0);
   const diff = joinDiffParts(parts);
   return {
@@ -472,9 +487,12 @@ export function getCommitDiff(hash: string, cwd = process.cwd()): string {
   const options = gitDiffOptions(cwd);
   const [, firstParent] = runGitSync(['rev-list', '--parents', '-n', '1', hash], options).trim().split(' ');
   if (firstParent) {
-    return runGitSync(['diff', '--no-color', '--no-ext-diff', firstParent, hash], options);
+    return runGitSync(withDiffRendering(['diff', '--no-color', '--no-ext-diff', firstParent, hash]), options);
   }
-  return runGitSync(['show', '--no-color', '--no-ext-diff', '--format=', '--root', '-p', hash], options);
+  return runGitSync(
+    withDiffRendering(['show', '--no-color', '--no-ext-diff', '--format=', '--root', '-p', hash]),
+    options,
+  );
 }
 
 const MERGE_STATE_FILES = ['MERGE_HEAD', 'MERGE_MSG', 'MERGE_MODE'];

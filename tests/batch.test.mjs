@@ -464,6 +464,23 @@ test('commitVerifiedStagedDiff commits the analyzed staged diff', () => {
   }
 });
 
+test('commitVerifiedStagedDiff succeeds when diff.mnemonicPrefix is enabled', () => {
+  const root = createTempDir();
+  try {
+    const repo = initRepo(root, 'repo');
+    git(['config', 'diff.mnemonicPrefix', 'true'], repo);
+    writeFileSync(join(repo, 'a.txt'), 'a\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+    const analyzed = getStagedDiff(repo).diff;
+
+    const { result } = commitVerifiedStagedDiff(repo, analyzed, 'feat: add a');
+
+    assert.ok(result.hash);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('commitVerifiedStagedDiff aborts when files were staged after analysis', () => {
   const root = createTempDir();
   try {
