@@ -53,19 +53,32 @@ export function assertModelConfigured(config: Config): void {
 const SUGGESTION_TEMPERATURE = DEFAULT_CHAT_TEMPERATURE;
 const SUGGESTION_MAX_TOKENS = DEFAULT_CHAT_MAX_TOKENS;
 
+interface BaseSuggestionOptions {
+  profile?: StyleProfile;
+  apiKey?: string;
+  cwd?: string;
+}
+
+export interface SuggestionOptions extends BaseSuggestionOptions {
+  signal?: AbortSignal;
+}
+
+export interface SuggestionStreamOptions extends BaseSuggestionOptions {
+  provider?: Provider;
+}
+
 async function prepareSuggestionRequest(
   config: Config,
   diff: string,
-  profileParam?: StyleProfile,
-  apiKeyParam?: string,
-  cwdParam = process.cwd(),
+  options: BaseSuggestionOptions,
 ): Promise<{
   profile: StyleProfile;
   truncation: TruncationInfo;
   messages: ChatMessage[];
   apiKey: string;
 }> {
-  const profile = profileParam ?? (await buildProfile(config.historySize));
+  const { apiKey: apiKeyParam, cwd: cwdParam = process.cwd() } = options;
+  const profile = options.profile ?? (await buildProfile(config.historySize));
 
   const { diff: truncatedDiff, info: truncation } = truncateDiff(diff, config.maxDiffSize);
 
@@ -99,23 +112,14 @@ async function prepareSuggestionRequest(
 export async function generateSuggestions(
   config: Config,
   diff: string,
-  profileParam?: StyleProfile,
-  apiKeyParam?: string,
-  signal?: AbortSignal,
-  cwdParam = process.cwd(),
+  options: SuggestionOptions = {},
 ): Promise<{
   suggestions: Suggestion[];
   profile: StyleProfile;
   model: string;
   truncation?: TruncationInfo;
 }> {
-  const { profile, truncation, messages, apiKey } = await prepareSuggestionRequest(
-    config,
-    diff,
-    profileParam,
-    apiKeyParam,
-    cwdParam,
-  );
+  const { profile, truncation, messages, apiKey } = await prepareSuggestionRequest(config, diff, options);
 
   const result = await complete(config.provider, config.baseUrl, {
     model: config.model,
@@ -123,7 +127,7 @@ export async function generateSuggestions(
     temperature: SUGGESTION_TEMPERATURE,
     maxTokens: SUGGESTION_MAX_TOKENS,
     apiKey,
-    signal,
+    signal: options.signal,
   });
 
   const suggestions = toSuggestions(result.content);
@@ -151,18 +155,9 @@ export type SuggestionStreamEvent = { kind: 'meta'; truncation?: TruncationInfo 
 export async function* generateSuggestionsStream(
   config: Config,
   diff: string,
-  profileParam?: StyleProfile,
-  apiKeyParam?: string,
-  provider?: Provider,
-  cwdParam = process.cwd(),
+  options: SuggestionStreamOptions = {},
 ): AsyncGenerator<SuggestionStreamEvent> {
-  const { truncation, messages, apiKey } = await prepareSuggestionRequest(
-    config,
-    diff,
-    profileParam,
-    apiKeyParam,
-    cwdParam,
-  );
+  const { truncation, messages, apiKey } = await prepareSuggestionRequest(config, diff, options);
 
   yield {
     kind: 'meta',
@@ -179,7 +174,7 @@ export async function* generateSuggestionsStream(
       maxTokens: SUGGESTION_MAX_TOKENS,
       apiKey,
     },
-    provider,
+    options.provider,
   );
 
   yield* stream;

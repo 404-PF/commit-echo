@@ -64,16 +64,20 @@ async function startFixtureServer(requests) {
 
     response.setHeader('Content-Type', payload.stream ? 'text/event-stream' : 'application/json');
     if (payload.stream) {
-      response.write('data: {"model":"fixture-model","choices":[{"delta":{"content":"1. chore: stream fixture"}}]}\n\n');
+      response.write(
+        'data: {"model":"fixture-model","choices":[{"delta":{"content":"1. chore: stream fixture"}}]}\n\n',
+      );
       response.write('data: [DONE]\n\n');
       response.end();
       return;
     }
 
-    response.end(JSON.stringify({
-      model: 'fixture-model',
-      choices: [{ message: { content: '1. chore: batch fixture' } }],
-    }));
+    response.end(
+      JSON.stringify({
+        model: 'fixture-model',
+        choices: [{ message: { content: '1. chore: batch fixture' } }],
+      }),
+    );
   });
 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -186,18 +190,19 @@ test('generateSuggestionsStream resolves repository context for its prompt', asy
       },
       'diff --git a/file.txt b/file.txt\n',
       {
-        avgLength: 0,
-        commonPrefixes: [],
-        prefixRates: {},
-        imperativeRate: 0,
-        sentenceCaseRate: 0,
-        usesScopeRate: 0,
-        usesBodyRate: 0,
-        totalCommits: 0,
+        profile: {
+          avgLength: 0,
+          commonPrefixes: [],
+          prefixRates: {},
+          imperativeRate: 0,
+          sentenceCaseRate: 0,
+          usesScopeRate: 0,
+          usesBodyRate: 0,
+          totalCommits: 0,
+        },
+        apiKey: 'test-key',
+        cwd: repo,
       },
-      'test-key',
-      undefined,
-      repo,
     )) {
       events.push(event);
     }
@@ -208,7 +213,13 @@ test('generateSuggestionsStream resolves repository context for its prompt', asy
     assert.match(requestText, /stream base commit/);
     assert.doesNotMatch(requestText, /caller/);
     assert.equal(events[0]?.kind, 'meta');
-    assert.equal(events.filter((event) => event.kind === 'text').map((event) => event.text).join(''), '1. chore: stream fixture');
+    assert.equal(
+      events
+        .filter((event) => event.kind === 'text')
+        .map((event) => event.text)
+        .join(''),
+      '1. chore: stream fixture',
+    );
   } finally {
     process.chdir(previousCwd);
     await stopServer(server);
