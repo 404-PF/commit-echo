@@ -17,8 +17,8 @@ function sanitizeErrorMessage(message: string): string {
 }
 
 export function getOpenAiErrorMessage(error: unknown): string | undefined {
-  const raw = typeof error === 'string' ? error : (error as { message?: unknown } | null | undefined)?.message;
-  if (!raw) return undefined;
+  if (error === undefined || error === null) return undefined;
+  const raw = typeof error === 'string' ? error : (error as { message?: unknown }).message;
   const message = typeof raw === 'string' ? sanitizeErrorMessage(raw) : '';
   return message || 'OpenAI-compatible provider returned an error';
 }

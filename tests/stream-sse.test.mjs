@@ -191,6 +191,11 @@ test('parseOpenAiSseLine extracts delta content', () => {
   assert.equal(result.text, 'hello');
 });
 
+test('parseOpenAiSseLine reports an error object that has no message', () => {
+  const result = parseOpenAiSseLine('data: {"error":{"code":"rate_limited"}}');
+  assert.equal(result.error, 'OpenAI-compatible provider returned an error');
+});
+
 test('parseOpenAiSseLine extracts model from stream chunk', () => {
   const result = parseOpenAiSseLine('data: {"model":"gpt-4o","choices":[{"delta":{"content":"hello"}}]}');
 
