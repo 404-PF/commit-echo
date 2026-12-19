@@ -9,8 +9,6 @@ import { getGitErrorDetail, getStagedDiff, hasUnstagedChanges } from '../git/dif
 import type { CommitResult } from '../git/diff.js';
 import { showVerboseInfo, commitVerifiedStagedDiff } from './suggest.js';
 import { displaySuggestions, truncateLabel } from '../utils/format.js';
-
-export { commitVerifiedStagedDiff };
 import type { Config, Suggestion, TruncationInfo } from '../types.js';
 import { getErrorMessage } from '../utils/errors.js';
 
@@ -59,7 +57,6 @@ export function findGitRepositories(rootDir: string, recursive: boolean): string
   return repos.sort();
 }
 
-/**
 /**
  * An empty edited body means the user removed the body, so no body is committed.
  */
