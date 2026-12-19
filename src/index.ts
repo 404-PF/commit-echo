@@ -14,7 +14,7 @@ import { getErrorMessage } from './utils/errors.js';
 import { batchCommand } from './commands/batch.js';
 import { completionCommand } from './commands/completion.js';
 import { getAvailableTemplateVars } from './llm/prompt.js';
-import { runPostCommitHook, runPrepareCommitMsgHook } from './git/hook.js';
+import { runHookByName } from './git/hook.js';
 
 function isAutoAccept(opts: { yes?: boolean; auto?: boolean }): boolean {
   return Boolean(opts.yes || opts.auto);
@@ -195,22 +195,7 @@ const hookCommand = new Command('hook')
   .argument('[source]', 'Commit message source provided by Git')
   .argument('[sha]', 'Commit SHA provided by Git')
   .action(async (hookName: string, messageFile?: string, source?: string, sha?: string) => {
-    await runCliCommand(async () => {
-      if (hookName === 'prepare-commit-msg') {
-        if (!messageFile) {
-          throw new Error('prepare-commit-msg requires a message file path');
-        }
-        await runPrepareCommitMsgHook({ messageFile, source, sha });
-        return;
-      }
-
-      if (hookName === 'post-commit') {
-        await runPostCommitHook();
-        return;
-      }
-
-      throw new Error(`Unsupported hook: ${hookName}`);
-    });
+    await runCliCommand(() => runHookByName(hookName, { messageFile, source, sha }));
   });
 
 program.addCommand(hookCommand, { hidden: true });

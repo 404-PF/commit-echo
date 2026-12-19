@@ -917,3 +917,23 @@ export async function runPostCommitHook(
     await clearPendingEntryFile(deps.removePendingEntryFile);
   }
 }
+
+export async function runHookByName(
+  hookName: string,
+  args: { messageFile?: string; source?: string; sha?: string } = {},
+): Promise<void> {
+  if (hookName === PREPARE_COMMIT_MSG_HOOK_NAME) {
+    if (!args.messageFile) {
+      throw new Error('prepare-commit-msg requires a message file path');
+    }
+    await runPrepareCommitMsgHook({ messageFile: args.messageFile, source: args.source, sha: args.sha });
+    return;
+  }
+
+  if (hookName === POST_COMMIT_HOOK_NAME) {
+    await runPostCommitHook();
+    return;
+  }
+
+  throw new Error(`Unsupported hook: ${hookName}`);
+}
