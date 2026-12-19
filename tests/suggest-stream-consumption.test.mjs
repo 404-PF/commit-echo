@@ -22,7 +22,7 @@ test('streams reasoning only when no visible content arrives', async () => {
     writer,
   );
 
-  assert.deepEqual(writer.writes, ['feat: add thing']);
+  assert.deepEqual(writer.writes, ['feat: add thing', '']);
   assert.equal(result.output, 'feat: add thing');
   assert.equal(result.model, 'm1');
 });

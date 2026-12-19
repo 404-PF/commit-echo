@@ -278,7 +278,6 @@ function createSuggestionAccumulator(writer: StreamWriter) {
   let hasVisibleContent = false;
 
   const appendReasoning = (text: string) => {
-    if (!text) return;
     reasoning += text;
     writer.write(text);
   };
