@@ -1,5 +1,4 @@
 import { intro, outro, select, text, confirm, password, spinner, isCancel, note } from '@clack/prompts';
-import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pc from 'picocolors';
 import {
@@ -22,7 +21,7 @@ import {
   parsePositiveInteger,
 } from '../config/store.js';
 import type { Config } from '../types.js';
-import { getAvailableTemplateVars } from '../llm/prompt.js';
+import { getAvailableTemplateVars, inspectTemplatePath } from '../llm/prompt.js';
 import { installCommitHooks, uninstallCommitHooks } from '../git/hook.js';
 import type { UninstalledCommitHooks } from '../git/hook.js';
 import { getErrorMessage } from '../utils/errors.js';
@@ -360,11 +359,15 @@ async function promptTemplates(existingConfig: Config | null): Promise<PromptTem
       initialValue: existingConfig?.templatePath,
       validate: (value) => {
         if (!value) return 'Path is required';
-        if (!existsSync(value)) return 'File not found. Enter an existing file path.';
-        try {
-          if (!statSync(value).isFile()) return 'Path is not a regular file';
-        } catch {
-          return 'Invalid file path';
+        switch (inspectTemplatePath(value, false)) {
+          case 'missing':
+            return 'File not found. Enter an existing file path.';
+          case 'unreadable':
+            return 'Could not read the file; check the path and permissions.';
+          case 'not-file':
+            return 'Path is not a regular file';
+          case 'ok':
+            return undefined;
         }
       },
     });
