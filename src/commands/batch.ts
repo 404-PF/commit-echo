@@ -9,7 +9,7 @@ import { getGitErrorDetail, getStagedDiff, hasUnstagedChanges } from '../git/dif
 import type { CommitResult } from '../git/diff.js';
 import { showVerboseInfo, commitVerifiedStagedDiff } from './suggest.js';
 import { displaySuggestions, truncateLabel } from '../utils/format.js';
-import type { Config, Suggestion, TruncationInfo } from '../types.js';
+import type { Config, StyleProfile, Suggestion, TruncationInfo } from '../types.js';
 import { getErrorMessage } from '../utils/errors.js';
 
 export interface BatchResult {
@@ -150,6 +150,90 @@ async function promptForRepoCommit(repoName: string, suggestions: Suggestion[]):
   return { status: 'selected', message: selected.message, body: resolveCustomBody(customBody) };
 }
 
+type RepoAnalysis =
+  | { status: 'ready'; diff: string; suggestions: Suggestion[] }
+  | { status: 'skipped' | 'failed'; message: string; logLine: string };
+
+/**
+ * Check a repo for staged changes and generate suggestions. Prints verbose info when requested.
+ * Non-ready outcomes return the line to print (including trailing spacing) so the caller controls output order.
+ */
+async function analyzeRepo(
+  repoPath: string,
+  config: Config,
+  profile: StyleProfile,
+  apiKey: string,
+  verbose: boolean | undefined,
+): Promise<RepoAnalysis> {
+  // Batch commits only staged changes. Use the full staged diff because it is
+  // needed for suggestions; use a cheap status check for unstaged-only worktrees.
+  let stagedDiff: ReturnType<typeof getStagedDiff>;
+  try {
+    stagedDiff = getStagedDiff(repoPath);
+  } catch (err) {
+    const msg = `Staged diff check failed: ${getGitErrorDetail(err, String(err))}`;
+    return { status: 'failed', message: msg, logLine: `    ${pc.red(`✖ ${msg}`)}\n` };
+  }
+
+  if (!stagedDiff.hasChanges) {
+    let hasUnstaged: boolean;
+    try {
+      hasUnstaged = hasUnstagedChanges(repoPath);
+    } catch (err) {
+      const msg = `Unstaged diff check failed: ${getGitErrorDetail(err, String(err))}`;
+      return { status: 'failed', message: msg, logLine: `    ${pc.red(`✖ ${msg}`)}\n` };
+    }
+
+    if (!hasUnstaged) {
+      return {
+        status: 'skipped',
+        message: 'No changes',
+        logLine: `    ${pc.yellow('↻ No changes found, skipping')}\n`,
+      };
+    }
+
+    return {
+      status: 'skipped',
+      message: 'Unstaged only',
+      logLine: `    ${pc.yellow('ℹ Unstaged changes only (stage with \`git add\` first), skipping')}\n`,
+    };
+  }
+
+  const diff = stagedDiff.diff;
+
+  let suggestions: Suggestion[];
+  let truncation: TruncationInfo | undefined;
+  let model: string;
+  try {
+    const result = await generateSuggestions(config, diff, { profile, apiKey, cwd: repoPath });
+    suggestions = result.suggestions;
+    model = result.model;
+    truncation = result.truncation;
+  } catch (err) {
+    const msg = getErrorMessage(err);
+    return {
+      status: 'failed',
+      message: msg,
+      logLine: `    ${pc.red(`✖ Failed to generate suggestions: ${msg}`)}\n`,
+    };
+  }
+
+  if (verbose) {
+    console.log('');
+    showVerboseInfo(model, profile, truncation);
+  }
+
+  if (suggestions.length === 0) {
+    return {
+      status: 'skipped',
+      message: 'No suggestions',
+      logLine: `\n    ${pc.yellow('↻ No suggestions generated, skipping')}\n`,
+    };
+  }
+
+  return { status: 'ready', diff, suggestions };
+}
+
 export async function batchCommand(
   options: {
     directory?: string;
@@ -201,79 +285,20 @@ export async function batchCommand(
       results.push({ repo: repoPath, repoName, status, message });
     };
 
-    // Batch commits only staged changes. Use the full staged diff because it is
-    // needed for suggestions; use a cheap status check for unstaged-only worktrees.
-    let diff: string;
-    let stagedDiff: ReturnType<typeof getStagedDiff>;
-    try {
-      stagedDiff = getStagedDiff(repoPath);
-    } catch (err) {
-      const msg = `Staged diff check failed: ${getGitErrorDetail(err, String(err))}`;
-      console.log(`    ${pc.red(`✖ ${msg}`)}\n`);
-      record('failed', msg);
+    const analysis = await analyzeRepo(repoPath, config, profile, apiKey, options.verbose);
+    if (analysis.status !== 'ready') {
+      console.log(analysis.logLine);
+      record(analysis.status, analysis.message);
       continue;
     }
 
-    if (!stagedDiff.hasChanges) {
-      let hasUnstaged: boolean;
-      try {
-        hasUnstaged = hasUnstagedChanges(repoPath);
-      } catch (err) {
-        const msg = `Unstaged diff check failed: ${getGitErrorDetail(err, String(err))}`;
-        console.log(`    ${pc.red(`✖ ${msg}`)}\n`);
-        record('failed', msg);
-        continue;
-      }
-
-      if (!hasUnstaged) {
-        console.log(`    ${pc.yellow('↻ No changes found, skipping')}\n`);
-        record('skipped', 'No changes');
-        continue;
-      }
-
-      console.log(`    ${pc.yellow('ℹ Unstaged changes only (stage with \`git add\` first), skipping')}\n`);
-      record('skipped', 'Unstaged only');
-      continue;
-    }
-
-    diff = stagedDiff.diff;
-
-    // Generate suggestions using the shared profile
-    let suggestions: Suggestion[];
-    let truncation: TruncationInfo | undefined;
-    let model: string;
-    try {
-      const result = await generateSuggestions(config, diff, { profile, apiKey, cwd: repoPath });
-      suggestions = result.suggestions;
-      model = result.model;
-      truncation = result.truncation;
-    } catch (err) {
-      const msg = getErrorMessage(err);
-      console.log(`    ${pc.red(`✖ Failed to generate suggestions: ${msg}`)}\n`);
-      record('failed', msg);
-      continue;
-    }
-
-    if (options.verbose) {
-      console.log('');
-      showVerboseInfo(model, profile, truncation);
-    }
-
-    // Display suggestions
+    const { diff, suggestions } = analysis;
     console.log('');
     displaySuggestions(suggestions, '    ', '      ');
 
-    const first = suggestions[0];
-    if (!first) {
-      console.log(`    ${pc.yellow('↻ No suggestions generated, skipping')}`);
-      record('skipped', 'No suggestions');
-      console.log('');
-      continue;
-    }
-
     // Unattended mode auto-selects the first suggestion; otherwise prompt per repo
     const pick: RepoPromptOutcome = options.yes
-      ? { status: 'selected', message: first.message, body: first.body }
+      ? { status: 'selected', message: suggestions[0].message, body: suggestions[0].body }
       : await promptForRepoCommit(repoName, suggestions);
     if (pick.status !== 'selected') {
       record(pick.status, pick.message);
