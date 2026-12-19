@@ -1,5 +1,4 @@
 import { intro, outro } from '@clack/prompts';
-import { accessSync, constants, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pc from 'picocolors';
 import {
@@ -14,7 +13,8 @@ import {
 } from '../config/store.js';
 import { assertKnownProvider, CUSTOM_PROVIDER_KEY, getProviderInfo } from '../providers/index.js';
 import type { Config } from '../types.js';
-import { getErrorMessage, hasErrorCode } from '../utils/errors.js';
+import { getErrorMessage } from '../utils/errors.js';
+import { inspectTemplatePath } from '../llm/prompt.js';
 import { trimTrailingSlashes } from '../utils/url.js';
 
 type ConfigCommandOptions = {
@@ -55,24 +55,16 @@ function isConfigSetKey(key: string): key is ConfigSetKey {
 }
 
 function resolveTemplatePathValue(rawValue: string): string {
-  let templateStats;
-  try {
-    templateStats = statSync(rawValue);
-  } catch (error) {
-    if (hasErrorCode(error, 'ENOENT')) {
+  switch (inspectTemplatePath(rawValue)) {
+    case 'missing':
       throw new Error(`templatePath does not exist: ${rawValue}`);
-    }
-    throw new Error(`templatePath is not readable: ${rawValue}`);
+    case 'not-file':
+      throw new Error(`templatePath is not a file: ${rawValue}`);
+    case 'unreadable':
+      throw new Error(`templatePath is not readable: ${rawValue}`);
+    case 'ok':
+      return resolve(rawValue);
   }
-  if (!templateStats.isFile()) {
-    throw new Error(`templatePath is not a file: ${rawValue}`);
-  }
-  try {
-    accessSync(rawValue, constants.R_OK);
-  } catch {
-    throw new Error(`templatePath is not readable: ${rawValue}`);
-  }
-  return resolve(rawValue);
 }
 
 function parseConfigSetValue<K extends ConfigSetKey>(key: K, rawValue: string): ConfigSetValueMap[K] {

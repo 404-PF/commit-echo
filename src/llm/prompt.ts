@@ -1,6 +1,7 @@
+import { accessSync, constants, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { StyleProfile, ChatMessage, TruncationInfo, Config, Suggestion } from '../types.js';
-import { getErrorMessage } from '../utils/errors.js';
+import { getErrorMessage, hasErrorCode } from '../utils/errors.js';
 
 function buildStyleGuidance(profile: StyleProfile): string {
   if (profile.totalCommits === 0) {
@@ -178,6 +179,30 @@ export async function loadTemplateFile(
     throw new Error(`Failed to read template file "${templatePath}": ${msg}`);
   }
   return parseTemplateContent(raw);
+}
+
+export type TemplatePathStatus = 'missing' | 'not-file' | 'unreadable' | 'ok';
+
+/**
+ * Inspect a template path on disk. Readability is only checked when
+ * `checkReadable` is true; stat failures other than ENOENT report `unreadable`.
+ */
+export function inspectTemplatePath(templatePath: string, checkReadable = true): TemplatePathStatus {
+  let stats;
+  try {
+    stats = statSync(templatePath);
+  } catch (error) {
+    return hasErrorCode(error, 'ENOENT') ? 'missing' : 'unreadable';
+  }
+  if (!stats.isFile()) return 'not-file';
+  if (checkReadable) {
+    try {
+      accessSync(templatePath, constants.R_OK);
+    } catch {
+      return 'unreadable';
+    }
+  }
+  return 'ok';
 }
 
 /**
