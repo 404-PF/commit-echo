@@ -16,6 +16,13 @@ function sanitizeErrorMessage(message: string): string {
   return sanitizeModelOutput(message.slice(0, MAX_ERROR_MESSAGE_CHARS));
 }
 
+export function getOpenAiErrorMessage(error: unknown): string | undefined {
+  const raw = typeof error === 'string' ? error : (error as { message?: unknown } | null | undefined)?.message;
+  if (!raw) return undefined;
+  const message = typeof raw === 'string' ? sanitizeErrorMessage(raw) : '';
+  return message || 'OpenAI-compatible provider returned an error';
+}
+
 export type SseLineParser = (
   line: string,
 ) => ProviderStreamChunk | (ProviderStreamChunk | typeof SSE_STREAM_END)[] | typeof SSE_STREAM_END | null;
@@ -136,15 +143,13 @@ export function parseOpenAiSseLine(line: string): {
   if (!parsed || typeof parsed !== 'object') return {};
 
   const data = parsed as {
-    error?: { message?: string };
+    error?: unknown;
     model?: string;
     choices?: { delta?: { content?: string; reasoning_content?: string }; finish_reason?: string | null }[];
   };
 
-  if (data.error?.message) {
-    const message = typeof data.error.message === 'string' ? sanitizeErrorMessage(data.error.message) : '';
-    return { error: message || 'OpenAI-compatible provider returned an error' };
-  }
+  const errorMessage = getOpenAiErrorMessage(data.error);
+  if (errorMessage) return { error: errorMessage };
 
   assertOutputNotTruncated(data.choices?.[0]?.finish_reason);
 

@@ -273,6 +273,10 @@ test('parseOpenAiSseLine surfaces API errors', () => {
   assert.equal(result.error, 'rate limited');
 });
 
+test('parseOpenAiSseLine surfaces string-form API errors', () => {
+  assert.deepEqual(parseOpenAiSseLine('data: {"error":"quota exceeded"}'), { error: 'quota exceeded' });
+});
+
 test('parseAnthropicSseLine handles event and data split across batches', () => {
   const state = { currentEvent: '' };
 
