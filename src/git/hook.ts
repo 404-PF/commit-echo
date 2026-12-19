@@ -76,10 +76,6 @@ function resolveGitPath(gitPath: string): string {
   return runGitSync(['rev-parse', '--git-path', gitPath]).trim();
 }
 
-function resolveHookPath(hookName: string): string {
-  return resolveHookPaths(hookName).hookPath;
-}
-
 interface HookPaths {
   hookPath: string;
   backupPath: string;
@@ -129,8 +125,12 @@ function shellQuoteLiteral(value: string): string {
   return `'${value.replace(/'/g, `'"'"'`)}'`;
 }
 
+function shellPathForPlatform(value: string): string {
+  return process.platform === 'win32' ? toShellPath(value) : value;
+}
+
 function shellQuote(value: string): string {
-  return shellQuoteLiteral(process.platform === 'win32' ? toShellPath(value) : value);
+  return shellQuoteLiteral(shellPathForPlatform(value));
 }
 
 function legacyPathSuffix(value: string): string {
@@ -203,9 +203,7 @@ function buildBackupRunLine(quotedBackupPath: string): string {
 
 function buildHookRunner(hookName: string, quotedCliPath: string): string {
   const quotedHookName = shellQuote(hookName);
-  const quotedNodePath = shellQuoteLiteral(
-    process.platform === 'win32' ? toShellPath(process.execPath) : process.execPath,
-  );
+  const quotedNodePath = shellQuote(process.execPath);
   const commitEchoRun = `command -v commit-echo >/dev/null 2>&1; then commit-echo hook ${quotedHookName} "$@"`;
 
   return `if [ -f ${quotedCliPath} ]; then if [ -x ${quotedNodePath} ]; then ${quotedNodePath} ${quotedCliPath} hook ${quotedHookName} "$@"; elif command -v node >/dev/null 2>&1; then node ${quotedCliPath} hook ${quotedHookName} "$@"; elif ${commitEchoRun}; fi; elif ${commitEchoRun}; fi`;
@@ -617,7 +615,7 @@ export async function uninstallCommitHooks(): Promise<UninstalledCommitHooks> {
     try {
       result = await uninstallManagedHook(hookName);
     } catch {
-      result = { path: resolveHookPath(hookName), action: 'unreadable' };
+      result = { path: resolveHookPaths(hookName).hookPath, action: 'unreadable' };
     }
     buckets[result.action].push(result.path);
   }
