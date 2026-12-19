@@ -361,8 +361,9 @@ async function promptTemplates(existingConfig: Config | null): Promise<PromptTem
         if (!value) return 'Path is required';
         switch (inspectTemplatePath(value, false)) {
           case 'missing':
-          case 'unreadable':
             return 'File not found. Enter an existing file path.';
+          case 'unreadable':
+            return 'Could not read the file; check the path and permissions.';
           case 'not-file':
             return 'Path is not a regular file';
           case 'ok':
