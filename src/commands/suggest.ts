@@ -25,7 +25,7 @@ import {
   type DiffResult,
 } from '../git/diff.js';
 
-import { generateSuggestions, generateSuggestionsStream } from '../llm/client.js';
+import { generateSuggestions, generateSuggestionsStream, type SuggestionStreamEvent } from '../llm/client.js';
 
 import {
   NO_SUGGESTIONS_ERROR,
@@ -232,67 +232,102 @@ async function generateStreamingSuggestions(
 
   console.log(pc.dim('Streaming suggestions...\n'));
 
-  let generatedTruncation: TruncationInfo | undefined;
-  let model = config.model;
-  let accumulated = '';
-  let streamedReasoning = '';
-  let hasVisibleContent = false;
-  const reasoningSanitizer = createModelOutputSanitizer();
-  const contentSanitizer = createModelOutputSanitizer();
-  const writeVisible = (text: string) => {
-    if (!text) return;
-    hasVisibleContent = true;
-    streamedReasoning = '';
-    accumulated += text;
-    process.stdout.write(text);
-  };
+  let streamed: StreamConsumption;
   try {
-    for await (const event of generateSuggestionsStream(config, diff, { profile, apiKey, provider: streamProvider })) {
-      if (event.kind === 'meta') {
-        generatedTruncation = event.truncation;
-        continue;
-      }
-
-      if (event.kind === 'model') {
-        model = event.model;
-        continue;
-      }
-
-      if (event.kind === 'reasoning') {
-        if (!hasVisibleContent) {
-          const text = reasoningSanitizer.push(event.text);
-          streamedReasoning += text;
-          process.stdout.write(text);
-        }
-        continue;
-      }
-
-      writeVisible(contentSanitizer.push(event.text));
-    }
-    writeVisible(contentSanitizer.flush());
-    if (!hasVisibleContent) {
-      const tail = reasoningSanitizer.flush();
-      streamedReasoning += tail;
-      process.stdout.write(tail);
-    }
+    streamed = await consumeSuggestionStream(
+      generateSuggestionsStream(config, diff, { profile, apiKey, provider: streamProvider }),
+      process.stdout,
+    );
   } catch (err) {
     process.stdout.write('\n');
     const message = getErrorMessage(err, 'Unknown error');
     outro(pc.red(`Streaming failed: ${message}`));
     return { ok: false };
   }
-  if (!hasVisibleContent) {
-    accumulated = streamedReasoning;
-  }
   process.stdout.write('\n\n');
 
-  const suggestions = toSuggestions(accumulated);
+  const suggestions = toSuggestions(streamed.output);
   if (suggestions.length === 0) {
     outro(pc.red(NO_SUGGESTIONS_ERROR));
     return { ok: false };
   }
 
-  return { ok: true, suggestions, model, truncation: generatedTruncation };
+  return {
+    ok: true,
+    suggestions,
+    model: streamed.model ?? config.model,
+    truncation: streamed.truncation,
+  };
+}
+
+type StreamWriter = { write(text: string): void };
+
+type StreamConsumption = {
+  output: string;
+  model?: string;
+  truncation?: TruncationInfo;
+};
+
+// Reasoning is shown only until the first visible content token; after that it is discarded
+// and the output becomes the visible content. If no content ever arrives, the reasoning is the output.
+function createSuggestionAccumulator(writer: StreamWriter) {
+  const reasoningSanitizer = createModelOutputSanitizer();
+  const contentSanitizer = createModelOutputSanitizer();
+  let reasoning = '';
+  let content = '';
+  let hasVisibleContent = false;
+
+  const appendReasoning = (text: string) => {
+    reasoning += text;
+    writer.write(text);
+  };
+  const appendContent = (text: string) => {
+    if (!text) return;
+    hasVisibleContent = true;
+    reasoning = '';
+    content += text;
+    writer.write(text);
+  };
+
+  return {
+    pushReasoning(text: string) {
+      if (!hasVisibleContent) appendReasoning(reasoningSanitizer.push(text));
+    },
+    pushContent(text: string) {
+      appendContent(contentSanitizer.push(text));
+    },
+    flush() {
+      appendContent(contentSanitizer.flush());
+      if (!hasVisibleContent) appendReasoning(reasoningSanitizer.flush());
+    },
+    result(): string {
+      return hasVisibleContent ? content : reasoning;
+    },
+  };
+}
+
+export async function consumeSuggestionStream(
+  events: AsyncIterable<SuggestionStreamEvent>,
+  writer: StreamWriter,
+): Promise<StreamConsumption> {
+  const accumulator = createSuggestionAccumulator(writer);
+  let model: string | undefined;
+  let truncation: TruncationInfo | undefined;
+
+  for await (const event of events) {
+    if (event.kind === 'meta') {
+      truncation = event.truncation;
+    } else if (event.kind === 'model') {
+      model = event.model;
+    } else if (event.kind === 'reasoning') {
+      accumulator.pushReasoning(event.text);
+    } else {
+      accumulator.pushContent(event.text);
+    }
+  }
+  accumulator.flush();
+
+  return { output: accumulator.result(), model, truncation };
 }
 
 async function generateWithSpinner(
