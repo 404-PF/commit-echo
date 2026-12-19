@@ -3,7 +3,8 @@ import test from 'node:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { commitVerifiedStagedDiff, findGitRepositories, resolveCustomBody } from '../dist/commands/batch.js';
+import { commitVerifiedStagedDiff } from '../dist/commands/suggest.js';
+import { findGitRepositories, resolveCustomBody } from '../dist/commands/batch.js';
 import { getStagedDiff, getUnstagedDiff, hasUnstagedChanges, commit } from '../dist/git/diff.js';
 
 import { createTempDir as createRealTempDir, git } from './helpers/git.mjs';
