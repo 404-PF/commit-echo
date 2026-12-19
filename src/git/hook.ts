@@ -197,21 +197,29 @@ export function buildHookCommitMessage(selected: Suggestion, existingContent = '
   return `${message}\n\n${existingContent}`;
 }
 
-function buildHookScript(hookName: string, cliPath: string, backupPath?: string): string {
-  const quotedCliPath = shellQuote(cliPath);
-  const quotedBackupPath = backupPath ? shellQuote(backupPath) : '';
+function buildBackupRunLine(quotedBackupPath: string): string {
+  return `if [ -f ${quotedBackupPath} ]; then if [ -x ${quotedBackupPath} ]; then ${quotedBackupPath} "$@" || exit $?; else sh ${quotedBackupPath} "$@" || exit $?; fi; fi`;
+}
+
+function buildHookRunner(hookName: string, quotedCliPath: string): string {
   const quotedHookName = shellQuote(hookName);
   const quotedNodePath = shellQuoteLiteral(
     process.platform === 'win32' ? toShellPath(process.execPath) : process.execPath,
   );
+  const commitEchoRun = `command -v commit-echo >/dev/null 2>&1; then commit-echo hook ${quotedHookName} "$@"`;
+
+  return `if [ -f ${quotedCliPath} ]; then if [ -x ${quotedNodePath} ]; then ${quotedNodePath} ${quotedCliPath} hook ${quotedHookName} "$@"; elif command -v node >/dev/null 2>&1; then node ${quotedCliPath} hook ${quotedHookName} "$@"; elif ${commitEchoRun}; fi; elif ${commitEchoRun}; fi`;
+}
+
+function buildHookScript(hookName: string, cliPath: string, backupPath?: string): string {
+  const quotedCliPath = shellQuote(cliPath);
+  const quotedBackupPath = backupPath ? shellQuote(backupPath) : '';
 
   return [
     '#!/bin/sh',
     buildManagedHookMarker(hookName),
-    quotedBackupPath
-      ? `if [ -f ${quotedBackupPath} ]; then if [ -x ${quotedBackupPath} ]; then ${quotedBackupPath} "$@" || exit $?; else sh ${quotedBackupPath} "$@" || exit $?; fi; fi`
-      : '',
-    `if [ -f ${quotedCliPath} ]; then if [ -x ${quotedNodePath} ]; then ${quotedNodePath} ${quotedCliPath} hook ${quotedHookName} "$@"; elif command -v node >/dev/null 2>&1; then node ${quotedCliPath} hook ${quotedHookName} "$@"; elif command -v commit-echo >/dev/null 2>&1; then commit-echo hook ${quotedHookName} "$@"; fi; elif command -v commit-echo >/dev/null 2>&1; then commit-echo hook ${quotedHookName} "$@"; fi`,
+    quotedBackupPath ? buildBackupRunLine(quotedBackupPath) : '',
+    buildHookRunner(hookName, quotedCliPath),
     '',
   ]
     .filter((line) => line.length > 0)
