@@ -191,6 +191,11 @@ test('parseOpenAiSseLine extracts delta content', () => {
   assert.equal(result.text, 'hello');
 });
 
+test('parseOpenAiSseLine reports an error object that has no message', () => {
+  const result = parseOpenAiSseLine('data: {"error":{"code":"rate_limited"}}');
+  assert.equal(result.error, 'OpenAI-compatible provider returned an error');
+});
+
 test('parseOpenAiSseLine extracts model from stream chunk', () => {
   const result = parseOpenAiSseLine('data: {"model":"gpt-4o","choices":[{"delta":{"content":"hello"}}]}');
 
@@ -271,6 +276,10 @@ test('parseOpenAiSseLine surfaces API errors', () => {
   const result = parseOpenAiSseLine('data: {"error":{"message":"rate limited"}}');
 
   assert.equal(result.error, 'rate limited');
+});
+
+test('parseOpenAiSseLine surfaces string-form API errors', () => {
+  assert.deepEqual(parseOpenAiSseLine('data: {"error":"quota exceeded"}'), { error: 'quota exceeded' });
 });
 
 test('parseAnthropicSseLine handles event and data split across batches', () => {

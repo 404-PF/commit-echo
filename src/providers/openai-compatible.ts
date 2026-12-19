@@ -8,7 +8,13 @@ import {
   postJsonWithTimeout,
   readResponseJsonWithTimeout,
 } from './request.js';
-import { MAX_SSE_LINE_LENGTH, parseOpenAiSseLine, streamSseResponse, SSE_STREAM_END } from './sse.js';
+import {
+  getOpenAiErrorMessage,
+  MAX_SSE_LINE_LENGTH,
+  parseOpenAiSseLine,
+  streamSseResponse,
+  SSE_STREAM_END,
+} from './sse.js';
 import { buildEndpoint } from '../utils/url.js';
 
 const MAX_BUFFERED_REASONING_CHARS = 1024 * 1024;
@@ -76,7 +82,13 @@ export class OpenAICompatibleProvider implements Provider {
     const data = await readResponseJsonWithTimeout<{
       choices?: { message?: { content?: string }; finish_reason?: string | null }[];
       model?: string;
+      error?: unknown;
     }>(response, controller, 'OpenAI-compatible API response');
+
+    const errorMessage = getOpenAiErrorMessage(data.error);
+    if (errorMessage) {
+      throw new Error(`OpenAI-compatible API error: ${errorMessage}`);
+    }
 
     assertOutputNotTruncated(data.choices?.[0]?.finish_reason);
 

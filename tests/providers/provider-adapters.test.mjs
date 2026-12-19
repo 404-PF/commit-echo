@@ -387,6 +387,33 @@ test('OpenAICompatibleProvider complete surfaces API errors with the response bo
   );
 });
 
+test('OpenAICompatibleProvider complete surfaces 200 responses with an error and no choices', async (t) => {
+  const provider = new OpenAICompatibleProvider();
+  const request = {
+    model: 'gpt-test',
+    baseUrl: 'https://openai.example.com/v1',
+    apiKey: 'test-key',
+    messages: [{ role: 'user', content: 'hello' }],
+  };
+
+  mockFetch(
+    t,
+    async () =>
+      new Response(JSON.stringify({ error: 'quota exceeded' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+  );
+  await assert.rejects(provider.complete(request), { message: 'OpenAI-compatible API error: quota exceeded' });
+
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ error: { message: 'invalid api key' } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  await assert.rejects(provider.complete(request), { message: 'OpenAI-compatible API error: invalid api key' });
+});
+
 test('OpenAICompatibleProvider fetchModels returns an empty list for a successful empty catalogue response', async (t) => {
   const provider = new OpenAICompatibleProvider();
 
