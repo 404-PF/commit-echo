@@ -4,7 +4,7 @@ import {
   DEFAULT_CHAT_MAX_TOKENS,
   DEFAULT_CHAT_TEMPERATURE,
   fetchModelsJson,
-  postJsonWithTimeout,
+  postProviderChatRequest,
   readResponseJsonWithTimeout,
   splitSystemMessages,
 } from './request.js';
@@ -20,10 +20,6 @@ export class CohereProvider implements Provider {
       apiKey,
       baseUrl,
     } = params;
-    const controller = new AbortController();
-
-    const url = buildEndpoint(baseUrl, '/chat');
-
     const { system, conversation } = splitSystemMessages(messages);
 
     const chatHistory = conversation.slice(0, -1).map((m) => ({
@@ -45,21 +41,18 @@ export class CohereProvider implements Provider {
       body['preamble'] = system;
     }
 
-    const response = await postJsonWithTimeout(
-      url,
-      {
+    const { response, controller } = await postProviderChatRequest({
+      url: buildEndpoint(baseUrl, '/chat'),
+      headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
       },
       body,
-      {
-        label: 'Cohere API request',
-        responseLabel: 'Cohere API response',
-        errorPrefix: 'Cohere API error',
-        controller,
-        signal: params.signal,
-      },
-    );
+      label: 'Cohere API request',
+      responseLabel: 'Cohere API response',
+      errorPrefix: 'Cohere API error',
+      signal: params.signal,
+    });
 
     const data = await readResponseJsonWithTimeout<{
       text?: string;

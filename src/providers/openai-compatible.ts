@@ -5,7 +5,7 @@ import {
   DEFAULT_CHAT_TEMPERATURE,
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   fetchModelsJson,
-  postJsonWithTimeout,
+  postProviderChatRequest,
   readResponseJsonWithTimeout,
 } from './request.js';
 import {
@@ -78,23 +78,15 @@ async function postChatRequest(
   options: { stream?: boolean; label: string; responseLabel: string },
 ): Promise<{ response: Response; controller: AbortController }> {
   const { apiKey, baseUrl } = params;
-  const controller = new AbortController();
-  const url = buildEndpoint(baseUrl, '/chat/completions');
-
-  const response = await postJsonWithTimeout(
-    url,
-    buildHeaders(apiKey),
-    buildOpenAiRequestBody(params, { stream: options.stream }),
-    {
-      label: options.label,
-      responseLabel: options.responseLabel,
-      errorPrefix: 'OpenAI-compatible API error',
-      controller,
-      signal: params.signal,
-    },
-  );
-
-  return { response, controller };
+  return postProviderChatRequest({
+    url: buildEndpoint(baseUrl, '/chat/completions'),
+    headers: buildHeaders(apiKey),
+    body: buildOpenAiRequestBody(params, { stream: options.stream }),
+    label: options.label,
+    responseLabel: options.responseLabel,
+    errorPrefix: 'OpenAI-compatible API error',
+    signal: params.signal,
+  });
 }
 
 export class OpenAICompatibleProvider implements Provider {
