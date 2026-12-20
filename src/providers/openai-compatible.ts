@@ -19,6 +19,33 @@ import { buildEndpoint } from '../utils/url.js';
 
 const MAX_BUFFERED_REASONING_CHARS = 1024 * 1024;
 
+interface OpenAiStreamState {
+  hasVisibleContent: boolean;
+  bufferedReasoningChars: number;
+}
+
+function mapOpenAiStreamLine(line: string, state: OpenAiStreamState): ProviderStreamChunk[] | typeof SSE_STREAM_END {
+  const parsed = parseOpenAiSseLine(line);
+  if (parsed.error) throw new Error(`OpenAI-compatible streaming error: ${parsed.error}`);
+  if (parsed.done) return SSE_STREAM_END;
+  const chunks: ProviderStreamChunk[] = [];
+  if (parsed.model) {
+    chunks.push({ kind: 'model', model: parsed.model });
+  }
+  if (parsed.text) {
+    state.hasVisibleContent = true;
+    state.bufferedReasoningChars = 0;
+    chunks.push({ kind: 'text', text: parsed.text });
+  } else if (parsed.reasoning && !state.hasVisibleContent) {
+    if (state.bufferedReasoningChars + parsed.reasoning.length > MAX_BUFFERED_REASONING_CHARS) {
+      throw new Error('OpenAI-compatible reasoning stream exceeded the 1 MiB buffer limit');
+    }
+    state.bufferedReasoningChars += parsed.reasoning.length;
+    chunks.push({ kind: 'reasoning', text: parsed.reasoning });
+  }
+  return chunks;
+}
+
 function buildHeaders(apiKey: string): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -110,42 +137,14 @@ export class OpenAICompatibleProvider implements Provider {
       responseLabel: 'OpenAI-compatible streaming response',
     });
 
-    let bufferedReasoningChars = 0;
-    let hasVisibleContent = false;
+    const state: OpenAiStreamState = { hasVisibleContent: false, bufferedReasoningChars: 0 };
 
-    yield* streamSseResponse(
-      response,
-      (line) => {
-        const parsed = parseOpenAiSseLine(line);
-        if (parsed.error) throw new Error(`OpenAI-compatible streaming error: ${parsed.error}`);
-        if (parsed.done) return SSE_STREAM_END;
-        const chunks: ProviderStreamChunk[] = [];
-        if (parsed.model) {
-          chunks.push({ kind: 'model', model: parsed.model });
-        }
-        if (parsed.text) {
-          hasVisibleContent = true;
-          bufferedReasoningChars = 0;
-          chunks.push({ kind: 'text', text: parsed.text });
-        } else if (parsed.reasoning && !hasVisibleContent) {
-          if (bufferedReasoningChars + parsed.reasoning.length > MAX_BUFFERED_REASONING_CHARS) {
-            throw new Error('OpenAI-compatible reasoning stream exceeded the 1 MiB buffer limit');
-          }
-          bufferedReasoningChars += parsed.reasoning.length;
-          chunks.push({ kind: 'reasoning', text: parsed.reasoning });
-        }
-        if (chunks.length > 0) {
-          return chunks;
-        }
-        return null;
-      },
-      {
-        controller,
-        timeoutMs: DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-        label: 'OpenAI-compatible streaming request',
-        maxLineLength: MAX_SSE_LINE_LENGTH,
-      },
-    );
+    yield* streamSseResponse(response, (line) => mapOpenAiStreamLine(line, state), {
+      controller,
+      timeoutMs: DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+      label: 'OpenAI-compatible streaming request',
+      maxLineLength: MAX_SSE_LINE_LENGTH,
+    });
   }
 
   async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
