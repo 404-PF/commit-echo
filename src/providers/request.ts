@@ -203,6 +203,26 @@ export async function postJsonWithTimeout(
   return response;
 }
 
+export async function postProviderChatRequest(options: {
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+  label: string;
+  responseLabel: string;
+  errorPrefix: string;
+  signal?: AbortSignal;
+}): Promise<{ response: Response; controller: AbortController }> {
+  const controller = new AbortController();
+  const response = await postJsonWithTimeout(options.url, options.headers, options.body, {
+    label: options.label,
+    responseLabel: options.responseLabel,
+    errorPrefix: options.errorPrefix,
+    controller,
+    signal: options.signal,
+  });
+  return { response, controller };
+}
+
 async function readResponseTextWithTimeout(
   response: Response,
   controller: AbortController,

@@ -5,7 +5,7 @@ import {
   DEFAULT_CHAT_TEMPERATURE,
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   fetchModelsJson,
-  postJsonWithTimeout,
+  postProviderChatRequest,
   readResponseJsonWithTimeout,
   splitSystemMessages,
 } from './request.js';
@@ -51,23 +51,15 @@ async function postMessagesRequest(
   options: { stream?: boolean; label: string; responseLabel: string },
 ): Promise<{ response: Response; controller: AbortController }> {
   const { apiKey, baseUrl } = params;
-  const controller = new AbortController();
-  const url = buildEndpoint(baseUrl, '/messages');
-
-  const response = await postJsonWithTimeout(
-    url,
-    buildAnthropicHeaders(apiKey),
-    buildAnthropicRequestBody(params, { stream: options.stream }),
-    {
-      label: options.label,
-      responseLabel: options.responseLabel,
-      errorPrefix: 'Anthropic API error',
-      controller,
-      signal: params.signal,
-    },
-  );
-
-  return { response, controller };
+  return postProviderChatRequest({
+    url: buildEndpoint(baseUrl, '/messages'),
+    headers: buildAnthropicHeaders(apiKey),
+    body: buildAnthropicRequestBody(params, { stream: options.stream }),
+    label: options.label,
+    responseLabel: options.responseLabel,
+    errorPrefix: 'Anthropic API error',
+    signal: params.signal,
+  });
 }
 
 export class AnthropicProvider implements Provider {
