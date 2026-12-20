@@ -72,17 +72,7 @@ function normalizeDiff(diff: string): string {
     return diff.slice(start, end);
   });
 
-  return JSON.stringify({ prefix, sections: sections.toSorted(compareDiffSections) });
-}
-
-function compareDiffSections(left: string, right: string): number {
-  if (left < right) {
-    return -1;
-  }
-  if (left > right) {
-    return 1;
-  }
-  return 0;
+  return JSON.stringify({ prefix, sections: sections.toSorted() });
 }
 
 /** Compares two diffs, ignoring the order of file sections. */
@@ -227,6 +217,10 @@ function gitDiffOptions(cwd: string, extraEnv?: NodeJS.ProcessEnv) {
   };
 }
 
+function gitPipeOptions(cwd: string) {
+  return { cwd, env: getGitEnv(), stdio: 'pipe' as const };
+}
+
 function stagedDiffOptions(cwd: string, indexFile?: string) {
   return {
     ...gitDiffOptions(cwd, indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
@@ -338,22 +332,11 @@ export function hasUnstagedChanges(cwd = process.cwd()): boolean {
 }
 
 function getGitPath(path: string, cwd: string): string {
-  return resolve(
-    cwd,
-    runGitSync(['rev-parse', '--git-path', path], {
-      cwd,
-      env: getGitEnv(),
-      stdio: 'pipe',
-    }).trim(),
-  );
+  return resolve(cwd, runGitSync(['rev-parse', '--git-path', path], gitPipeOptions(cwd)).trim());
 }
 
 function resolveRepoTopLevel(cwd: string): string {
-  return runGitSync(['rev-parse', '--show-toplevel'], {
-    cwd,
-    env: getGitEnv(),
-    stdio: 'pipe',
-  }).replace(/\n$/, '');
+  return runGitSync(['rev-parse', '--show-toplevel'], gitPipeOptions(cwd)).replace(/\n$/, '');
 }
 
 function getUntrackedDiff(repoRoot: string, cwd: string): string {
@@ -367,11 +350,7 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
     }
 
     try {
-      runGitSync(['rev-parse', '--verify', 'HEAD'], {
-        cwd: resolve(repoRoot, entry),
-        env: getGitEnv(),
-        stdio: 'pipe',
-      });
+      runGitSync(['rev-parse', '--verify', 'HEAD'], gitPipeOptions(resolve(repoRoot, entry)));
       return true;
     } catch {
       return false;
@@ -471,7 +450,7 @@ export function commit(message: string, body?: string, cwd = process.cwd(), inde
 
 export function getHeadHash(cwd = process.cwd()): string | undefined {
   try {
-    return runGitSync(['rev-parse', '-q', '--verify', 'HEAD'], { cwd, env: getGitEnv(), stdio: 'pipe' }).trim();
+    return runGitSync(['rev-parse', '-q', '--verify', 'HEAD'], gitPipeOptions(cwd)).trim();
   } catch (err) {
     // Non-zero exit carries a numeric status; spawn failures (e.g. ENOENT) do not.
     if (typeof (err as { status?: unknown }).status === 'number') return undefined;
