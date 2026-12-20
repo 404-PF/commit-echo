@@ -487,7 +487,7 @@ test('completion powershell script uses a working install instruction', async ()
 test('completion powershell script guards the batch positional argument', async () => {
   const { stdout } = await runCompletion(['powershell']);
   // Once a directory positional is present, batch dir completion must stop.
-  assert.match(stdout, /\$hasPositional = \$false/);
+  assert.match(stdout, /\$hasPositional = \$positionals\.Count -gt 0/);
   assert.match(stdout, /\$subcmd -eq 'batch' -and -not \$hasPositional/);
 });
 
