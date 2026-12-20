@@ -278,10 +278,25 @@ test('appendEntry reports a takeover as a failure even when renewal also failed'
     process.env.XDG_CONFIG_HOME = join(home, '.config');
 
     const lockPath = `${join(configDirFor(home), 'history.jsonl')}.lock`;
+    const prototype = await fileHandlePrototype(home);
+    const originalAppendFile = prototype.appendFile;
+    let signalWriteReached;
+    const writeReached = new Promise((resolve) => {
+      signalWriteReached = resolve;
+    });
+    let openWriteGate;
+    const writeGate = new Promise((resolve) => {
+      openWriteGate = resolve;
+    });
     t.mock.timers.enable({ apis: ['setInterval'] });
-    t.mock.method(await fileHandlePrototype(home), 'utimes', async () => {
+    t.mock.method(prototype, 'utimes', async () => {
       await writeFile(lockPath, 'new-owner');
       throw new Error('utimes failed');
+    });
+    t.mock.method(prototype, 'appendFile', async function (...args) {
+      signalWriteReached();
+      await writeGate;
+      return originalAppendFile.apply(this, args);
     });
 
     const appendPromise = appendEntry({
@@ -291,8 +306,10 @@ test('appendEntry reports a takeover as a failure even when renewal also failed'
       model: 'm',
       provider: 'p',
     });
-    await waitForLockOwner(lockPath);
+    // The lock is held and its heartbeat is registered once the write is reached; gate it so release cannot run first.
+    await writeReached;
     t.mock.timers.tick(15_000);
+    openWriteGate();
     await assert.rejects(appendPromise, /taken over/);
     assert.equal(await readFile(lockPath, 'utf-8'), 'new-owner');
   } finally {
