@@ -8,7 +8,7 @@ const HISTORY_LOCK_STALE_MS = 60_000;
 const HISTORY_LOCK_TIMEOUT_MS = HISTORY_LOCK_STALE_MS + 10_000;
 const HISTORY_LOCK_HEARTBEAT_MS = 15_000;
 const HISTORY_LOCK_TAKEOVER_SUFFIX = '.takeover';
-const HISTORY_LOCK_LEASE_LOST_MESSAGE = 'Commit history lock lease was lost while updating history';
+export const HISTORY_LOCK_LEASE_LOST_MESSAGE = 'Commit history lock lease was lost while updating history';
 
 function isHistoryLockStale(mtimeMs: number, now: number): boolean {
   return now - mtimeMs > HISTORY_LOCK_STALE_MS;
