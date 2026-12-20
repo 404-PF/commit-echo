@@ -492,28 +492,22 @@ export function sanitizeModelOutput(text: string): string {
   return result;
 }
 
-function openAnsiSequenceStart(text: string): number {
-  let i = 0;
-  while (i < text.length) {
-    const end = scanAnsiSequence(text, i);
-    if (end === OPEN) return i;
-    i = typeof end === 'number' ? end : i + 1;
-  }
-  return text.length;
-}
-
 export function createModelOutputSanitizer(): { push(text: string): string; flush(): string } {
-  let pending = '';
+  let raw = '';
+  let emitted = 0;
   return {
     push(text: string): string {
-      const combined = pending + text;
-      const cut = openAnsiSequenceStart(combined);
-      pending = combined.slice(cut);
-      return sanitizeModelOutput(combined.slice(0, cut));
+      // Re-sanitize the whole stream so far and emit only the newly stable suffix, matching sanitizeModelOutput.
+      raw += text;
+      const sanitized = sanitizeModelOutput(raw);
+      const out = sanitized.slice(emitted);
+      emitted = sanitized.length;
+      return out;
     },
     flush(): string {
-      // Pending text is always an unterminated escape sequence; drop it instead of leaking its payload.
-      pending = '';
+      // A trailing unterminated escape sequence is dropped, as sanitizeModelOutput does.
+      raw = '';
+      emitted = 0;
       return '';
     },
   };

@@ -58,6 +58,8 @@ test('streaming sanitizer output matches one-shot sanitizing at every split poin
     'x\x1b]0;title\x07y\x1b]8;;http://e\x1b\\z',
     'p\x9b1;2mq\x9d0;t\x9cr',
     's\x1b(Bt\x1bcu\x1b7v',
+    'Use\x1b \x1b3 fix',
+    'Add\x1b x',
   ];
   for (const input of inputs) {
     for (let k = 0; k <= input.length; k++) {
