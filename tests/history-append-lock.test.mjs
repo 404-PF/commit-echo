@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, open, readFile, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,22 @@ import { restoreEnv } from './helpers/env.mjs';
 
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function fileHandlePrototype(dir) {
+  const probePath = join(dir, 'probe');
+  const probe = await open(probePath, 'w');
+  const prototype = Object.getPrototypeOf(probe);
+  await probe.close();
+  await unlink(probePath);
+  return prototype;
+}
+
+// The lease heartbeat is scheduled only after the owner token is written.
+async function waitForLockOwner(lockPath) {
+  while ((await readFile(lockPath, 'utf-8').catch(() => '')).length === 0) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 }
 
 test('appendEntry waits for an existing history lock before appending', async () => {
@@ -105,84 +121,92 @@ test('appendEntry serializes concurrent writes when taking over a stale lock', a
   }
 });
 
-test('appendEntry creates config dir and history file with owner-only permissions', { skip: platform() === 'win32' }, async () => {
-  const originalHome = process.env.HOME;
-  const originalAppData = process.env.APPDATA;
-  const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
-  const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-perm-new-'));
+test(
+  'appendEntry creates config dir and history file with owner-only permissions',
+  { skip: platform() === 'win32' },
+  async () => {
+    const originalHome = process.env.HOME;
+    const originalAppData = process.env.APPDATA;
+    const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+    const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-perm-new-'));
 
-  try {
-    process.env.HOME = home;
-    process.env.APPDATA = join(home, 'AppData', 'Roaming');
-    process.env.XDG_CONFIG_HOME = join(home, '.config');
+    try {
+      process.env.HOME = home;
+      process.env.APPDATA = join(home, 'AppData', 'Roaming');
+      process.env.XDG_CONFIG_HOME = join(home, '.config');
 
-    const configDir = configDirFor(home);
-    const historyPath = join(configDir, 'history.jsonl');
-    await appendEntry({
-      timestamp: '2026-07-01T00:00:00.000Z',
-      message: 'fix: create private history',
-      diff: '',
-      model: 'test-model',
-      provider: 'test-provider',
-    });
+      const configDir = configDirFor(home);
+      const historyPath = join(configDir, 'history.jsonl');
+      await appendEntry({
+        timestamp: '2026-07-01T00:00:00.000Z',
+        message: 'fix: create private history',
+        diff: '',
+        model: 'test-model',
+        provider: 'test-provider',
+      });
 
-    assert.equal((await stat(configDir)).mode & 0o777, 0o700);
-    assert.equal((await stat(historyPath)).mode & 0o777, 0o600);
-  } finally {
-    restoreEnv('HOME', originalHome);
-    restoreEnv('APPDATA', originalAppData);
-    restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
-    await rm(home, { recursive: true, force: true });
-  }
-});
+      assert.equal((await stat(configDir)).mode & 0o777, 0o700);
+      assert.equal((await stat(historyPath)).mode & 0o777, 0o600);
+    } finally {
+      restoreEnv('HOME', originalHome);
+      restoreEnv('APPDATA', originalAppData);
+      restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
+      await rm(home, { recursive: true, force: true });
+    }
+  },
+);
 
-test('appendEntry tightens lax permissions and preserves existing history', { skip: platform() === 'win32' }, async () => {
-  const originalHome = process.env.HOME;
-  const originalAppData = process.env.APPDATA;
-  const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
-  const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-perm-lax-'));
+test(
+  'appendEntry tightens lax permissions and preserves existing history',
+  { skip: platform() === 'win32' },
+  async () => {
+    const originalHome = process.env.HOME;
+    const originalAppData = process.env.APPDATA;
+    const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+    const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-perm-lax-'));
 
-  try {
-    process.env.HOME = home;
-    process.env.APPDATA = join(home, 'AppData', 'Roaming');
-    process.env.XDG_CONFIG_HOME = join(home, '.config');
+    try {
+      process.env.HOME = home;
+      process.env.APPDATA = join(home, 'AppData', 'Roaming');
+      process.env.XDG_CONFIG_HOME = join(home, '.config');
 
-    const configDir = configDirFor(home);
-    const historyPath = join(configDir, 'history.jsonl');
-    const existing = JSON.stringify({
-      timestamp: '2026-06-01T00:00:00.000Z',
-      message: 'fix: existing entry',
-      diff: '',
-      model: 'test-model',
-      provider: 'test-provider',
-    });
-    await mkdir(configDir, { recursive: true, mode: 0o777 });
-    await chmod(configDir, 0o777);
-    await writeFile(historyPath, existing + '\n', { mode: 0o644 });
-    await chmod(historyPath, 0o644);
+      const configDir = configDirFor(home);
+      const historyPath = join(configDir, 'history.jsonl');
+      const existing = JSON.stringify({
+        timestamp: '2026-06-01T00:00:00.000Z',
+        message: 'fix: existing entry',
+        diff: '',
+        model: 'test-model',
+        provider: 'test-provider',
+      });
+      await mkdir(configDir, { recursive: true, mode: 0o777 });
+      await chmod(configDir, 0o777);
+      await writeFile(historyPath, existing + '\n', { mode: 0o644 });
+      await chmod(historyPath, 0o644);
 
-    await appendEntry({
-      timestamp: '2026-07-01T00:00:00.000Z',
-      message: 'fix: new entry',
-      diff: '',
-      model: 'test-model',
-      provider: 'test-provider',
-    });
+      await appendEntry({
+        timestamp: '2026-07-01T00:00:00.000Z',
+        message: 'fix: new entry',
+        diff: '',
+        model: 'test-model',
+        provider: 'test-provider',
+      });
 
-    assert.equal((await stat(configDir)).mode & 0o777, 0o700);
-    assert.equal((await stat(historyPath)).mode & 0o777, 0o600);
-    const lines = (await readFile(historyPath, 'utf-8')).trim().split('\n');
-    assert.deepEqual(
-      lines.map((line) => JSON.parse(line).message),
-      ['fix: existing entry', 'fix: new entry'],
-    );
-  } finally {
-    restoreEnv('HOME', originalHome);
-    restoreEnv('APPDATA', originalAppData);
-    restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
-    await rm(home, { recursive: true, force: true });
-  }
-});
+      assert.equal((await stat(configDir)).mode & 0o777, 0o700);
+      assert.equal((await stat(historyPath)).mode & 0o777, 0o600);
+      const lines = (await readFile(historyPath, 'utf-8')).trim().split('\n');
+      assert.deepEqual(
+        lines.map((line) => JSON.parse(line).message),
+        ['fix: existing entry', 'fix: new entry'],
+      );
+    } finally {
+      restoreEnv('HOME', originalHome);
+      restoreEnv('APPDATA', originalAppData);
+      restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
+      await rm(home, { recursive: true, force: true });
+    }
+  },
+);
 
 test('history lock release reports a lease lost to another writer', async () => {
   const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-lease-'));
@@ -193,9 +217,88 @@ test('history lock release reports a lease lost to another writer', async () => 
     const release = await acquireHistoryLock(historyPath);
     await writeFile(lockPath, 'other-owner');
 
-    await assert.rejects(release(), /lease was lost/);
+    await assert.rejects(release(), /taken over/);
     assert.equal(await readFile(lockPath, 'utf-8'), 'other-owner');
   } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('appendEntry keeps the entry and succeeds when renewal fails but the lock is still owned', async (t) => {
+  const originalHome = process.env.HOME;
+  const originalAppData = process.env.APPDATA;
+  const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-renew-fail-'));
+
+  try {
+    process.env.HOME = home;
+    process.env.APPDATA = join(home, 'AppData', 'Roaming');
+    process.env.XDG_CONFIG_HOME = join(home, '.config');
+
+    const historyPath = join(configDirFor(home), 'history.jsonl');
+    const entry = {
+      timestamp: '2026-07-01T00:00:00.000Z',
+      message: 'fix: renewal failed',
+      diff: '',
+      model: 'm',
+      provider: 'p',
+    };
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    t.mock.method(await fileHandlePrototype(home), 'utimes', async () => {
+      throw new Error('utimes failed');
+    });
+
+    const appendPromise = appendEntry(entry);
+    await waitForLockOwner(`${historyPath}.lock`);
+    t.mock.timers.tick(15_000);
+    await appendPromise;
+
+    const stored = (await readFile(historyPath, 'utf-8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(stored, [entry]);
+  } finally {
+    restoreEnv('HOME', originalHome);
+    restoreEnv('APPDATA', originalAppData);
+    restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('appendEntry reports a takeover as a failure even when renewal also failed', async (t) => {
+  const originalHome = process.env.HOME;
+  const originalAppData = process.env.APPDATA;
+  const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-takeover-'));
+
+  try {
+    process.env.HOME = home;
+    process.env.APPDATA = join(home, 'AppData', 'Roaming');
+    process.env.XDG_CONFIG_HOME = join(home, '.config');
+
+    const lockPath = `${join(configDirFor(home), 'history.jsonl')}.lock`;
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    t.mock.method(await fileHandlePrototype(home), 'utimes', async () => {
+      await writeFile(lockPath, 'new-owner');
+      throw new Error('utimes failed');
+    });
+
+    const appendPromise = appendEntry({
+      timestamp: '2026-07-01T00:00:00.000Z',
+      message: 'fix: takeover',
+      diff: '',
+      model: 'm',
+      provider: 'p',
+    });
+    await waitForLockOwner(lockPath);
+    t.mock.timers.tick(15_000);
+    await assert.rejects(appendPromise, /taken over/);
+    assert.equal(await readFile(lockPath, 'utf-8'), 'new-owner');
+  } finally {
+    restoreEnv('HOME', originalHome);
+    restoreEnv('APPDATA', originalAppData);
+    restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
     await rm(home, { recursive: true, force: true });
   }
 });

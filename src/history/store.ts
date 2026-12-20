@@ -5,7 +5,7 @@ import type { CommitEntry, Config, StyleProfile } from '../types.js';
 import { getHistoryPath, ensureConfigDir } from '../config/store.js';
 import { formatCommitMessage } from '../git/diff.js';
 import { getErrorMessage } from '../utils/errors.js';
-import { acquireHistoryLock } from './lock.js';
+import { acquireHistoryLock, HISTORY_LOCK_LEASE_LOST_MESSAGE } from './lock.js';
 
 const CONVENTIONAL_TYPES = [
   'feat',
@@ -172,6 +172,7 @@ export async function appendEntry(entry: CommitEntry): Promise<void> {
   await ensureConfigDir({ ignoreChmodErrors: true });
 
   const releaseHistoryLock = await acquireHistoryLock(historyPath);
+  let written = false;
   try {
     const history = await open(historyPath, 'a+', 0o600);
     try {
@@ -185,11 +186,15 @@ export async function appendEntry(entry: CommitEntry): Promise<void> {
         if (lastByte[0] !== 0x0a) prefix = '\n';
       }
       await history.appendFile(prefix + JSON.stringify(entry) + '\n', 'utf-8');
+      written = true;
     } finally {
       await history.close();
     }
   } finally {
-    await releaseHistoryLock();
+    await releaseHistoryLock().catch((error: unknown) => {
+      // The entry is already on disk; a lease lost during release must not report it as unrecorded.
+      if (!written || getErrorMessage(error) !== HISTORY_LOCK_LEASE_LOST_MESSAGE) throw error;
+    });
   }
 }
 
