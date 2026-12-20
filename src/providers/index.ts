@@ -32,15 +32,6 @@ function resolveBaseUrl(configProvider: string, baseUrlOverride?: string): strin
   return baseUrlOverride || info.baseUrl;
 }
 
-function resolveProvider(
-  configProvider: string,
-  baseUrlOverride: string | undefined,
-  provider?: Provider,
-): { provider: Provider; baseUrl: string } {
-  const resolved = provider ?? createProvider(configProvider);
-  return { provider: resolved, baseUrl: resolveBaseUrl(configProvider, baseUrlOverride) };
-}
-
 export function createProvider(configProvider: string): Provider {
   assertKnownProvider(configProvider);
   if (configProvider === 'anthropic') return new AnthropicProvider();
@@ -66,8 +57,9 @@ export async function complete(
   baseUrlOverride: string | undefined,
   params: Omit<ChatParams, 'baseUrl'>,
 ): Promise<ChatResult> {
-  const resolved = resolveProvider(configProvider, baseUrlOverride);
-  return resolved.provider.complete({ ...params, baseUrl: resolved.baseUrl });
+  const provider = createProvider(configProvider);
+  const baseUrl = resolveBaseUrl(configProvider, baseUrlOverride);
+  return provider.complete({ ...params, baseUrl });
 }
 
 export async function* completeStream(
@@ -86,6 +78,6 @@ export async function fetchModels(
   baseUrlOverride: string | undefined,
   apiKey: string,
 ): Promise<string[]> {
-  const resolved = resolveProvider(configProvider, baseUrlOverride);
-  return resolved.provider.fetchModels(resolved.baseUrl, apiKey);
+  const provider = createProvider(configProvider);
+  return provider.fetchModels(resolveBaseUrl(configProvider, baseUrlOverride), apiKey);
 }
