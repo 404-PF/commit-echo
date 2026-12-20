@@ -493,21 +493,29 @@ export function sanitizeModelOutput(text: string): string {
 }
 
 export function createModelOutputSanitizer(): { push(text: string): string; flush(): string } {
-  let raw = '';
-  let emitted = 0;
+  // Holds only the unsettled tail: input from the start of an unterminated escape sequence onward.
+  let pending = '';
   return {
     push(text: string): string {
-      // Re-sanitize the whole stream so far and emit only the newly stable suffix, matching sanitizeModelOutput.
-      raw += text;
-      const sanitized = sanitizeModelOutput(raw);
-      const out = sanitized.slice(emitted);
-      emitted = sanitized.length;
+      pending += text;
+      let out = '';
+      let i = 0;
+      while (i < pending.length) {
+        const end = scanAnsiSequence(pending, i);
+        if (end === OPEN) break;
+        if (typeof end === 'number') {
+          i = end;
+          continue;
+        }
+        if (!isControlCode(pending.charCodeAt(i))) out += pending[i];
+        i++;
+      }
+      pending = pending.slice(i);
       return out;
     },
     flush(): string {
       // A trailing unterminated escape sequence is dropped, as sanitizeModelOutput does.
-      raw = '';
-      emitted = 0;
+      pending = '';
       return '';
     },
   };

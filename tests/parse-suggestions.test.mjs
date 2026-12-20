@@ -70,6 +70,15 @@ test('streaming sanitizer output matches one-shot sanitizing at every split poin
   }
 });
 
+test('streaming sanitizer emits fixed text across many small chunks', () => {
+  const input = 'feat: a\x1b[31mred\x1b[0m\x07 end\x1b]0;t\x07!';
+  const sanitizer = createModelOutputSanitizer();
+  let out = '';
+  for (const ch of input) out += sanitizer.push(ch);
+  out += sanitizer.flush();
+  assert.equal(out, 'feat: ared end!');
+});
+
 test('strips ANSI escape sequences and control characters from suggestions', () => {
   const suggestions = parseSuggestions(
     '1. \x1b]0;pwned\x07feat: add export\x1b[2J\x1b[31m\r\n   body line\x1b[0m\x07\x9b',
