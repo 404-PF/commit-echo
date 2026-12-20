@@ -9,6 +9,7 @@ const HISTORY_LOCK_TIMEOUT_MS = HISTORY_LOCK_STALE_MS + 10_000;
 const HISTORY_LOCK_HEARTBEAT_MS = 15_000;
 const HISTORY_LOCK_TAKEOVER_SUFFIX = '.takeover';
 export const HISTORY_LOCK_LEASE_LOST_MESSAGE = 'Commit history lock lease was lost while updating history';
+export const HISTORY_LOCK_OWNERSHIP_LOST_MESSAGE = 'Commit history lock was taken over while updating history';
 
 function isHistoryLockStale(mtimeMs: number, now: number): boolean {
   return now - mtimeMs > HISTORY_LOCK_STALE_MS;
@@ -216,9 +217,10 @@ export async function acquireHistoryLock(historyPath: string): Promise<() => Pro
           leaseError = error;
         }
         await lock.close();
+        // Ownership is checked first: a takeover must never be reported as a tolerable renewal failure.
         const released = await removeHistoryLock(lockPath, ownerToken);
+        if (!released) throw new Error(HISTORY_LOCK_OWNERSHIP_LOST_MESSAGE);
         if (leaseError !== undefined) throw leaseError;
-        if (!released) throw new Error(HISTORY_LOCK_LEASE_LOST_MESSAGE);
       };
     } catch (error) {
       if (!isRetryableHistoryLockError(error)) throw error;
