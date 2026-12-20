@@ -1,5 +1,5 @@
 import type { ChatMessage } from '../types.js';
-import { sanitizeModelOutput } from '../llm/prompt.js';
+import { sanitizeModelOutput } from '../utils/sanitize.js';
 
 export const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS = 30_000;
 const MAX_ERROR_BODY_BYTES = 4096;

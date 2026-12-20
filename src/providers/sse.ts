@@ -1,5 +1,5 @@
 import type { ProviderStreamChunk } from '../types.js';
-import { sanitizeModelOutput } from '../llm/prompt.js';
+import { sanitizeModelOutput } from '../utils/sanitize.js';
 import { assertOutputNotTruncated } from './request.js';
 
 export type AnthropicSseState = {
