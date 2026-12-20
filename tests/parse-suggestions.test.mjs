@@ -58,6 +58,8 @@ test('streaming sanitizer output matches one-shot sanitizing at every split poin
     'x\x1b]0;title\x07y\x1b]8;;http://e\x1b\\z',
     'p\x9b1;2mq\x9d0;t\x9cr',
     's\x1b(Bt\x1bcu\x1b7v',
+    'Use\x1b \x1b3 fix',
+    'Add\x1b x',
   ];
   for (const input of inputs) {
     for (let k = 0; k <= input.length; k++) {
@@ -65,6 +67,30 @@ test('streaming sanitizer output matches one-shot sanitizing at every split poin
       const streamed = sanitizer.push(input.slice(0, k)) + sanitizer.push(input.slice(k)) + sanitizer.flush();
       assert.equal(streamed, sanitizeModelOutput(input), `input ${JSON.stringify(input)} split at ${k}`);
     }
+  }
+});
+
+test('streaming sanitizer emits fixed text across many small chunks', () => {
+  const input = 'feat: a\x1b[31mred\x1b[0m\x07 end\x1b]0;t\x07!';
+  const sanitizer = createModelOutputSanitizer();
+  let out = '';
+  for (const ch of input) out += sanitizer.push(ch);
+  out += sanitizer.flush();
+  assert.equal(out, 'feat: ared end!');
+});
+
+test('streaming sanitizer resumes long unterminated sequences across single-character chunks', () => {
+  const inputs = [
+    'a\x1b]0;' + 't'.repeat(5000) + '\x07b',
+    'a\x1b[1;2 ' + ' '.repeat(3000) + 'm\x1b[1 \x30z' + 'b',
+    'a\x1b[1 \x30',
+  ];
+  for (const input of inputs) {
+    const sanitizer = createModelOutputSanitizer();
+    let out = '';
+    for (const ch of input) out += sanitizer.push(ch);
+    out += sanitizer.flush();
+    assert.equal(out, sanitizeModelOutput(input));
   }
 });
 
