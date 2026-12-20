@@ -79,6 +79,21 @@ test('streaming sanitizer emits fixed text across many small chunks', () => {
   assert.equal(out, 'feat: ared end!');
 });
 
+test('streaming sanitizer resumes long unterminated sequences across single-character chunks', () => {
+  const inputs = [
+    'a\x1b]0;' + 't'.repeat(5000) + '\x07b',
+    'a\x1b[1;2 ' + ' '.repeat(3000) + 'm\x1b[1 \x30z' + 'b',
+    'a\x1b[1 \x30',
+  ];
+  for (const input of inputs) {
+    const sanitizer = createModelOutputSanitizer();
+    let out = '';
+    for (const ch of input) out += sanitizer.push(ch);
+    out += sanitizer.flush();
+    assert.equal(out, sanitizeModelOutput(input));
+  }
+});
+
 test('strips ANSI escape sequences and control characters from suggestions', () => {
   const suggestions = parseSuggestions(
     '1. \x1b]0;pwned\x07feat: add export\x1b[2J\x1b[31m\r\n   body line\x1b[0m\x07\x9b',
