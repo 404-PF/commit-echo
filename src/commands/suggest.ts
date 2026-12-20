@@ -2,7 +2,7 @@ import { intro, outro, select, text, confirm, spinner, isCancel } from '@clack/p
 
 import pc from 'picocolors';
 
-import type { Config, Provider, StyleProfile, Suggestion, TruncationInfo } from '../types.js';
+import type { Config, StreamingProvider, StyleProfile, Suggestion, TruncationInfo } from '../types.js';
 
 import { displaySuggestions, truncateLabel } from '../utils/format.js';
 import { parsePositiveInteger } from '../config/store.js';
@@ -222,7 +222,7 @@ async function generateStreamingSuggestions(
   profile: StyleProfile,
   apiKey: string,
 ): Promise<GenerationOutcome> {
-  let streamProvider: Provider;
+  let streamProvider: StreamingProvider;
   try {
     streamProvider = getStreamingProvider(config.provider);
   } catch (err) {

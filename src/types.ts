@@ -82,3 +82,7 @@ export interface Provider {
   completeStream?(params: ChatParams): AsyncIterable<ProviderStreamChunk>;
   fetchModels(baseUrl: string, apiKey: string): Promise<string[]>;
 }
+
+export type StreamingProvider = Provider & {
+  completeStream(params: ChatParams): AsyncIterable<ProviderStreamChunk>;
+};

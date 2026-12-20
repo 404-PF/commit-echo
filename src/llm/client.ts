@@ -1,8 +1,8 @@
 import type {
   ChatMessage,
   Config,
-  Provider,
   ProviderStreamChunk,
+  StreamingProvider,
   Suggestion,
   StyleProfile,
   TruncationInfo,
@@ -64,7 +64,7 @@ export interface SuggestionOptions extends BaseSuggestionOptions {
 }
 
 export interface SuggestionStreamOptions extends BaseSuggestionOptions {
-  provider?: Provider;
+  provider?: StreamingProvider;
 }
 
 async function prepareSuggestionRequest(

@@ -1,4 +1,4 @@
-import type { Provider, ChatParams, ChatResult, ProviderStreamChunk } from '../types.js';
+import type { Provider, StreamingProvider, ChatParams, ChatResult, ProviderStreamChunk } from '../types.js';
 import { OpenAICompatibleProvider } from './openai-compatible.js';
 import { AnthropicProvider } from './anthropic.js';
 import { CohereProvider } from './cohere.js';
@@ -49,9 +49,13 @@ export function createProvider(configProvider: string): Provider {
   return new OpenAICompatibleProvider();
 }
 
-export function getStreamingProvider(configProvider: string): Provider {
+function isStreamingProvider(provider: Provider): provider is StreamingProvider {
+  return typeof provider.completeStream === 'function';
+}
+
+export function getStreamingProvider(configProvider: string): StreamingProvider {
   const provider = createProvider(configProvider);
-  if (!provider.completeStream) {
+  if (!isStreamingProvider(provider)) {
     throw new Error(`Streaming is not supported for the '${configProvider}' provider. Use non-streaming mode.`);
   }
   return provider;
@@ -70,10 +74,11 @@ export async function* completeStream(
   configProvider: string,
   baseUrlOverride: string | undefined,
   params: Omit<ChatParams, 'baseUrl'>,
-  provider?: Provider,
+  provider?: StreamingProvider,
 ): AsyncIterable<ProviderStreamChunk> {
-  const resolved = resolveProvider(configProvider, baseUrlOverride, provider ?? getStreamingProvider(configProvider));
-  yield* resolved.provider.completeStream!({ ...params, baseUrl: resolved.baseUrl });
+  const streaming = provider ?? getStreamingProvider(configProvider);
+  const baseUrl = resolveBaseUrl(configProvider, baseUrlOverride);
+  yield* streaming.completeStream({ ...params, baseUrl });
 }
 
 export async function fetchModels(
