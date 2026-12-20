@@ -58,7 +58,8 @@ export async function complete(
   params: Omit<ChatParams, 'baseUrl'>,
 ): Promise<ChatResult> {
   const provider = createProvider(configProvider);
-  return provider.complete({ ...params, baseUrl: resolveBaseUrl(configProvider, baseUrlOverride) });
+  const baseUrl = resolveBaseUrl(configProvider, baseUrlOverride);
+  return provider.complete({ ...params, baseUrl });
 }
 
 export async function* completeStream(
