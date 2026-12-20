@@ -165,15 +165,23 @@ export function parseOpenAiSseLine(line: string): {
 
   return result;
 }
-function parseAnthropicJsonPayload(payload: string): object | null {
+function parseJsonPayload<T>(payload: string, provider: string): T | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(payload);
   } catch {
-    throw new Error('Malformed Anthropic SSE data: invalid JSON');
+    throw new Error(`Malformed ${provider} SSE data: invalid JSON`);
   }
   if (!parsed || typeof parsed !== 'object') return null;
-  return parsed;
+  return parsed as T;
+}
+
+function tryParseJson<T>(payload: string): T | null {
+  try {
+    return JSON.parse(payload) as T;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -197,7 +205,7 @@ export function parseAnthropicSseLine(
   const payload = trimmed.slice(5).trim();
 
   if (state.currentEvent === 'message_start') {
-    const data = parseAnthropicJsonPayload(payload) as { message?: { model?: string } } | null;
+    const data = parseJsonPayload<{ message?: { model?: string } }>(payload, 'Anthropic');
     if (!data) return null;
 
     if (data.message?.model) {
@@ -207,7 +215,7 @@ export function parseAnthropicSseLine(
   }
 
   if (state.currentEvent === 'content_block_delta') {
-    const data = parseAnthropicJsonPayload(payload) as { delta?: { text?: string } } | null;
+    const data = parseJsonPayload<{ delta?: { text?: string } }>(payload, 'Anthropic');
     if (!data) return null;
 
     if (data.delta?.text) {
@@ -218,19 +226,15 @@ export function parseAnthropicSseLine(
 
   if (state.currentEvent === 'error') {
     let message = 'Anthropic streaming error';
-    try {
-      const parsed = JSON.parse(payload) as { error?: { message?: unknown } };
-      if (typeof parsed.error?.message === 'string') {
-        message = sanitizeErrorMessage(parsed.error.message) || message;
-      }
-    } catch {
-      // Use default message
+    const parsed = tryParseJson<{ error?: { message?: unknown } }>(payload);
+    if (typeof parsed?.error?.message === 'string') {
+      message = sanitizeErrorMessage(parsed.error.message) || message;
     }
     throw new Error(message);
   }
 
   if (state.currentEvent === 'message_delta') {
-    const data = parseAnthropicJsonPayload(payload) as { delta?: { stop_reason?: string | null } } | null;
+    const data = parseJsonPayload<{ delta?: { stop_reason?: string | null } }>(payload, 'Anthropic');
     assertOutputNotTruncated(data?.delta?.stop_reason);
     return null;
   }
