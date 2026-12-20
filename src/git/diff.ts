@@ -72,7 +72,7 @@ function normalizeDiff(diff: string): string {
     return diff.slice(start, end);
   });
 
-  return JSON.stringify({ prefix, sections: sections.toSorted((a, b) => a.localeCompare(b)) });
+  return JSON.stringify({ prefix, sections: sections.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)) });
 }
 
 /** Compares two diffs, ignoring the order of file sections. */
