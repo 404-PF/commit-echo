@@ -42,7 +42,6 @@ export async function* streamSseResponse(
 
   const decoder = new TextDecoder();
   let buffer = '';
-  let cancelled = false;
   let completed = false;
 
   try {
@@ -91,7 +90,6 @@ export async function* streamSseResponse(
         for (const chunk of chunks) {
           if (chunk === SSE_STREAM_END) {
             await reader.cancel();
-            cancelled = true;
             completed = true;
             return;
           }
@@ -106,12 +104,10 @@ export async function* streamSseResponse(
   } finally {
     if (!completed) {
       options.controller?.abort();
-      if (!cancelled) {
-        try {
-          await reader.cancel();
-        } catch {
-          // Preserve the parsing/read failure while still releasing the reader.
-        }
+      try {
+        await reader.cancel();
+      } catch {
+        // Preserve the parsing/read failure while still releasing the reader.
       }
     }
     reader.releaseLock();
