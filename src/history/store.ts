@@ -5,7 +5,7 @@ import type { CommitEntry, Config, StyleProfile } from '../types.js';
 import { getHistoryPath, ensureConfigDir } from '../config/store.js';
 import { formatCommitMessage } from '../git/diff.js';
 import { getErrorMessage } from '../utils/errors.js';
-import { acquireHistoryLock, HISTORY_LOCK_LEASE_LOST_MESSAGE } from './lock.js';
+import { acquireHistoryLock, HISTORY_LOCK_LEASE_LOST_MESSAGE, HISTORY_LOCK_OWNERSHIP_LOST_MESSAGE } from './lock.js';
 
 const CONVENTIONAL_TYPES = [
   'feat',
@@ -185,7 +185,15 @@ export async function appendEntry(entry: CommitEntry): Promise<void> {
         await readHistoryChunk(history, lastByte, size - 1, 1);
         if (lastByte[0] !== 0x0a) prefix = '\n';
       }
-      await history.appendFile(prefix + JSON.stringify(entry) + '\n', 'utf-8');
+      const payload = Buffer.from(prefix + JSON.stringify(entry) + '\n', 'utf-8');
+      await history.appendFile(payload);
+
+      const end = (await history.stat()).size;
+      const writtenBytes = Buffer.alloc(payload.length);
+      const readBytes = await readHistoryChunk(history, writtenBytes, end - payload.length, payload.length);
+      if (readBytes !== payload.length || !writtenBytes.equals(payload)) {
+        throw new Error('Commit history entry was interleaved by another writer');
+      }
       written = true;
     } finally {
       await history.close();
@@ -193,7 +201,9 @@ export async function appendEntry(entry: CommitEntry): Promise<void> {
   } finally {
     await releaseHistoryLock().catch((error: unknown) => {
       // The entry is already on disk; a lease lost during release must not report it as unrecorded.
-      if (!written || getErrorMessage(error) !== HISTORY_LOCK_LEASE_LOST_MESSAGE) throw error;
+      const message = getErrorMessage(error);
+      const isLockLoss = message === HISTORY_LOCK_LEASE_LOST_MESSAGE || message === HISTORY_LOCK_OWNERSHIP_LOST_MESSAGE;
+      if (!written || !isLockLoss) throw error;
     });
   }
 }
