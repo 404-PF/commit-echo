@@ -266,7 +266,7 @@ test('appendEntry keeps the entry and succeeds when renewal fails but the lock i
   }
 });
 
-test('appendEntry reports a takeover as a failure even when renewal also failed', async (t) => {
+test('appendEntry does not report a takeover during release as a failure once the entry is written', async (t) => {
   const originalHome = process.env.HOME;
   const originalAppData = process.env.APPDATA;
   const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
@@ -310,7 +310,8 @@ test('appendEntry reports a takeover as a failure even when renewal also failed'
     await writeReached;
     t.mock.timers.tick(15_000);
     openWriteGate();
-    await assert.rejects(appendPromise, /taken over/);
+    await appendPromise;
+    assert.match(await readFile(join(configDirFor(home), 'history.jsonl'), 'utf-8'), /fix: takeover/);
     assert.equal(await readFile(lockPath, 'utf-8'), 'new-owner');
   } finally {
     restoreEnv('HOME', originalHome);
