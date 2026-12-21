@@ -7,8 +7,13 @@ import type {
   StyleProfile,
   TruncationInfo,
 } from '../types.js';
-import { CUSTOM_API_KEY_ENV, CUSTOM_PROVIDER_KEY, getProviderInfo } from '../providers/index.js';
-import { complete, completeStream } from '../providers/index.js';
+import {
+  CUSTOM_API_KEY_ENV,
+  CUSTOM_PROVIDER_KEY,
+  complete,
+  completeStream,
+  getProviderInfo,
+} from '../providers/index.js';
 import { resolvePrompts, toSuggestions, NO_SUGGESTIONS_ERROR, truncateDiff } from './prompt.js';
 import { buildProfile, formatProfile } from '../history/store.js';
 import { getBranchName, getLastCommitMessage } from '../git/diff.js';
@@ -22,19 +27,22 @@ function getApiKeyEnv(config: Config): string | undefined {
   return getProviderInfo(config.provider)?.apiKeyEnv;
 }
 
+function providerNeedsApiKey(config: Config): boolean {
+  return config.provider === CUSTOM_PROVIDER_KEY || Boolean(getProviderInfo(config.provider)?.needsApiKey);
+}
+
 export function resolveApiKey(config: Config): string {
   if (config.apiKey) return config.apiKey;
   const envVar = getApiKeyEnv(config);
-  if (envVar && process.env[envVar]) return process.env[envVar]!;
+  const fromEnv = envVar ? process.env[envVar] : undefined;
+  if (fromEnv) return fromEnv;
   return '';
 }
 
 export function assertApiKeyAvailable(config: Config): string {
   const apiKey = resolveApiKey(config);
-  const info = getProviderInfo(config.provider);
-  const needsApiKey = config.provider === CUSTOM_PROVIDER_KEY || info?.needsApiKey;
 
-  if (!apiKey && needsApiKey) {
+  if (!apiKey && providerNeedsApiKey(config)) {
     const envVar = getApiKeyEnv(config) || 'YOUR_PROVIDER_API_KEY';
     throw new Error(`No API key found. Run commit-echo init to set one, or export ${envVar}.`);
   }
