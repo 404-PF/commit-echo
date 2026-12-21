@@ -75,22 +75,6 @@ export function getExistingApiKeyForProvider(
   );
 }
 
-/**
- * A template file takes precedence over inline templates at runtime, so drop
- * inline values when a templatePath is set to keep the saved config consistent
- * with the effective behavior.
- */
-export function withTemplateFilePrecedence(
-  systemPromptTemplate: string | undefined,
-  userPromptTemplate: string | undefined,
-  templatePath: string | undefined,
-): { systemPromptTemplate?: string; userPromptTemplate?: string } {
-  if (templatePath) {
-    return { systemPromptTemplate: undefined, userPromptTemplate: undefined };
-  }
-  return { systemPromptTemplate, userPromptTemplate };
-}
-
 function hasUninstallChanges(result: UninstalledCommitHooks): boolean {
   return (
     result.restored.length > 0 || result.removed.length > 0 || result.skipped.length > 0 || result.unreadable.length > 0
@@ -464,11 +448,8 @@ async function collectConfig(
       apiKey: apiKeyResult.persistKey,
       historySize: limits.historySize,
       maxDiffSize: limits.maxDiffSize,
-      ...withTemplateFilePrecedence(
-        templates.systemPromptTemplate,
-        templates.userPromptTemplate,
-        templates.templatePath,
-      ),
+      systemPromptTemplate: templates.systemPromptTemplate,
+      userPromptTemplate: templates.userPromptTemplate,
       templatePath: templates.templatePath,
     },
   };
