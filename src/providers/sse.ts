@@ -133,20 +133,12 @@ export function parseOpenAiSseLine(line: string): {
 
   if (payload === '[DONE]') return { done: true };
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(payload);
-  } catch {
-    throw new Error('Malformed OpenAI SSE data: invalid JSON');
-  }
-
-  if (!parsed || typeof parsed !== 'object') return {};
-
-  const data = parsed as {
+  const data = parseJsonPayload<{
     error?: unknown;
     model?: string;
     choices?: { delta?: { content?: string; reasoning_content?: string }; finish_reason?: string | null }[];
-  };
+  }>(payload, 'OpenAI');
+  if (!data) return {};
 
   const errorMessage = getOpenAiErrorMessage(data.error);
   if (errorMessage) return { error: errorMessage };
