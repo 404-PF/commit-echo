@@ -266,6 +266,43 @@ test('appendEntry keeps the entry and succeeds when renewal fails but the lock i
   }
 });
 
+test('appendEntry rejects when a foreign write lands during the append', async (t) => {
+  const originalHome = process.env.HOME;
+  const originalAppData = process.env.APPDATA;
+  const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-interleave-'));
+
+  try {
+    process.env.HOME = home;
+    process.env.APPDATA = join(home, 'AppData', 'Roaming');
+    process.env.XDG_CONFIG_HOME = join(home, '.config');
+
+    const historyPath = join(configDirFor(home), 'history.jsonl');
+    const prototype = await fileHandlePrototype(home);
+    const originalAppendFile = prototype.appendFile;
+    t.mock.method(prototype, 'appendFile', async function (payload) {
+      await originalAppendFile.call(this, payload);
+      await writeFile(historyPath, 'foreign line\n', { flag: 'a' });
+    });
+
+    await assert.rejects(
+      appendEntry({
+        timestamp: '2026-07-01T00:00:00.000Z',
+        message: 'fix: interleaved',
+        diff: '',
+        model: 'm',
+        provider: 'p',
+      }),
+      /interleaved by another writer/,
+    );
+  } finally {
+    restoreEnv('HOME', originalHome);
+    restoreEnv('APPDATA', originalAppData);
+    restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test('appendEntry does not report a takeover during release as a failure once the entry is written', async (t) => {
   const originalHome = process.env.HOME;
   const originalAppData = process.env.APPDATA;

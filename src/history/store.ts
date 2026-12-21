@@ -188,8 +188,9 @@ export async function appendEntry(entry: CommitEntry): Promise<void> {
       const payload = Buffer.from(prefix + JSON.stringify(entry) + '\n', 'utf-8');
       await history.appendFile(payload);
 
+      const end = (await history.stat()).size;
       const writtenBytes = Buffer.alloc(payload.length);
-      const readBytes = await readHistoryChunk(history, writtenBytes, size, payload.length);
+      const readBytes = await readHistoryChunk(history, writtenBytes, end - payload.length, payload.length);
       if (readBytes !== payload.length || !writtenBytes.equals(payload)) {
         throw new Error('Commit history entry was interleaved by another writer');
       }
