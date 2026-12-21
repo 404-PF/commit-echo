@@ -208,12 +208,10 @@ export function inspectTemplatePath(templatePath: string, checkReadable = true):
 
 type LoadedTemplate = { systemTemplate?: string; userTemplate?: string };
 
-async function loadConfiguredTemplate(config?: Config): Promise<LoadedTemplate | undefined> {
-  return config?.templatePath ? loadTemplateFile(config.templatePath) : undefined;
-}
-
 /**
  * Priority: loaded template (file-based) > inline template > built-in.
+ * When a template file is loaded, inline templates are ignored: an empty file side falls through to the built-in prompt.
+ * Only awaits when a file must be read, so unconfigured prompts resolve synchronously.
  */
 async function resolvePromptSide(
   side: keyof LoadedTemplate,
@@ -223,7 +221,7 @@ async function resolvePromptSide(
   config?: Config,
   loadedTemplate?: LoadedTemplate,
 ): Promise<string> {
-  const file = loadedTemplate ?? (await loadConfiguredTemplate(config));
+  const file = loadedTemplate ?? (config?.templatePath ? await loadTemplateFile(config.templatePath) : undefined);
   if (file !== undefined) {
     const fileTemplate = file[side];
     // Empty file side falls through to built-in
@@ -284,7 +282,7 @@ export async function resolvePrompts(
   vars: TemplateVars,
   config?: Config,
 ): Promise<[string, string]> {
-  const loadedTemplate = await loadConfiguredTemplate(config);
+  const loadedTemplate = config?.templatePath ? await loadTemplateFile(config.templatePath) : undefined;
   return Promise.all([
     resolveSystemPrompt(profile, vars, config, loadedTemplate),
     resolveUserPrompt(vars, config, loadedTemplate),
