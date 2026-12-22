@@ -852,6 +852,28 @@ export async function runPrepareCommitMsgHook(
   }
 }
 
+function parsePendingHookEntry(raw: string, warn: PostCommitHookDeps['warn']): CommitEntry | undefined {
+  try {
+    return JSON.parse(raw) as CommitEntry;
+  } catch {
+    warn('commit-echo hook: invalid pending hook entry; clearing stale state.');
+    return undefined;
+  }
+}
+
+function resolveRecordedDiff(deps: PostCommitHookDeps, pending: CommitEntry, head: string): string {
+  try {
+    const committedDiff = deps.readCommitDiff(head);
+    if (!isSameDiff(pending.diff, committedDiff)) {
+      deps.warn('commit-echo hook: committed changes differ from the analyzed diff; recording the committed diff.');
+      return committedDiff;
+    }
+  } catch {
+    deps.warn('commit-echo hook: could not read committed diff; recording the analyzed diff.');
+  }
+  return pending.diff;
+}
+
 export async function runPostCommitHook(
   deps: PostCommitHookDeps = {
     checkGitRepo,
@@ -872,11 +894,8 @@ export async function runPostCommitHook(
       return;
     }
 
-    let pending: CommitEntry;
-    try {
-      pending = JSON.parse(rawEntry) as CommitEntry;
-    } catch {
-      deps.warn('commit-echo hook: invalid pending hook entry; clearing stale state.');
+    const pending = parsePendingHookEntry(rawEntry, deps.warn);
+    if (!pending) {
       return;
     }
 
@@ -890,21 +909,10 @@ export async function runPostCommitHook(
       return;
     }
 
-    let diff = pending.diff;
-    try {
-      const committedDiff = deps.readCommitDiff(head);
-      if (!isSameDiff(pending.diff, committedDiff)) {
-        deps.warn('commit-echo hook: committed changes differ from the analyzed diff; recording the committed diff.');
-        diff = committedDiff;
-      }
-    } catch {
-      deps.warn('commit-echo hook: could not read committed diff; recording the analyzed diff.');
-    }
-
     const entry: CommitEntry = {
       timestamp: pending.timestamp,
       message,
-      diff,
+      diff: resolveRecordedDiff(deps, pending, head),
       model: pending.model,
       provider: pending.provider,
     };
