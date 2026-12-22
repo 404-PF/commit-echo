@@ -241,7 +241,7 @@ function processChunk(chunk: Buffer, state: HistoryScanState, position: number, 
 }
 
 /** Process the remaining partial-line bytes after the main scan loop. */
-function processRemainder(state: HistoryScanState, limit: number): void {
+function processRemainder(state: HistoryScanState): void {
   const remainder =
     state.remainderChunks.length === 1 ? state.remainderChunks[0]! : Buffer.concat(state.remainderChunks);
   processHistoryLine(remainder, state.processedLineCount++, state.entries, state.corruptedLineIndexesFromEnd);
@@ -298,7 +298,7 @@ export async function loadEntries(limit = 200): Promise<CommitEntry[]> {
     }
 
     if (position === 0 && state.entries.length < limit) {
-      processRemainder(state, limit);
+      processRemainder(state);
     }
   } finally {
     await history.close();

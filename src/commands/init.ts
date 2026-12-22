@@ -385,7 +385,7 @@ async function persistSetup(
   }
 }
 
-async function testConfiguration(config: Config, provider: ProviderSetup, effectiveKey: string): Promise<boolean> {
+async function testConfiguration(config: Config, effectiveKey: string): Promise<boolean> {
   const testSpinner = spinner();
   testSpinner.start('Testing connection...');
   try {
@@ -489,7 +489,7 @@ async function runInteractiveSetup(options: { installHook?: boolean; uninstallHo
     return;
   }
 
-  if (!(await testConfiguration(config, provider, effectiveKey))) {
+  if (!(await testConfiguration(config, effectiveKey))) {
     outro('Setup cancelled.');
     return;
   }
