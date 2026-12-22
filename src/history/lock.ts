@@ -81,7 +81,11 @@ export async function restoreDetachedHistoryLock(detachedPath: string, lockPath:
     if (hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'EEXIST')) return false;
     throw error;
   }
-  await unlink(detachedPath).catch(() => {});
+  try {
+    await unlink(detachedPath);
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) throw error;
+  }
   return true;
 }
 
