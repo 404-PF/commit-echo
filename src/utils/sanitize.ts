@@ -59,18 +59,44 @@ function scanString(text: string, j: number): ScanResult {
   return { at: text.length, intermediate: false };
 }
 
+export function createModelOutputSanitizer(): { push(text: string): string; flush(): string } {
+  // Holds only the unsettled tail: input from the start of an unterminated escape sequence onward.
+  let pending = '';
+  // Scan position within `pending` for that unterminated sequence, so each chunk is scanned once.
+  let resume: Open | undefined;
+  return {
+    push(text: string): string {
+      pending += text;
+      let out = '';
+      let i = 0;
+      let suspended: Open | undefined;
+      while (i < pending.length) {
+        const end = scanAnsiSequence(pending, i, i === 0 ? resume : undefined);
+        if (end !== null && typeof end === 'object') {
+          suspended = { at: end.at - i, intermediate: end.intermediate };
+          break;
+        }
+        if (typeof end === 'number') {
+          i = end;
+          continue;
+        }
+        if (!isControlCode(pending.charCodeAt(i))) out += pending[i];
+        i++;
+      }
+      pending = pending.slice(i);
+      resume = suspended;
+      return out;
+    },
+    flush(): string {
+      // A trailing unterminated escape sequence is dropped, as sanitizeModelOutput does.
+      pending = '';
+      resume = undefined;
+      return '';
+    },
+  };
+}
+
 export function sanitizeModelOutput(text: string): string {
-  let result = '';
-  let i = 0;
-  while (i < text.length) {
-    const end = scanAnsiSequence(text, i);
-    if (end !== null && typeof end === 'object') break;
-    if (typeof end === 'number') {
-      i = end;
-      continue;
-    }
-    if (!isControlCode(text.charCodeAt(i))) result += text[i];
-    i++;
-  }
-  return result;
+  const sanitizer = createModelOutputSanitizer();
+  return sanitizer.push(text) + sanitizer.flush();
 }

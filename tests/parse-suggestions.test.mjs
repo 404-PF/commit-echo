@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createModelOutputSanitizer, parseSuggestions } from '../dist/llm/prompt.js';
-import { sanitizeModelOutput } from '../dist/utils/sanitize.js';
+import { parseSuggestions } from '../dist/llm/prompt.js';
+import { createModelOutputSanitizer, sanitizeModelOutput } from '../dist/utils/sanitize.js';
 
 test('streaming sanitizer holds escape sequences split across chunks', () => {
   const sanitizer = createModelOutputSanitizer();

@@ -27,13 +27,8 @@ import {
 
 import { generateSuggestions, generateSuggestionsStream, type SuggestionStreamEvent } from '../llm/client.js';
 
-import {
-  NO_SUGGESTIONS_ERROR,
-  createModelOutputSanitizer,
-  resolvePrompts,
-  toSuggestions,
-  truncateDiff,
-} from '../llm/prompt.js';
+import { NO_SUGGESTIONS_ERROR, resolvePrompts, toSuggestions, truncateDiff } from '../llm/prompt.js';
+import { createModelOutputSanitizer } from '../utils/sanitize.js';
 
 import { buildProfile, formatProfile, recordCommitInHistory } from '../history/store.js';
 

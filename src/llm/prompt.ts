@@ -2,7 +2,7 @@ import { accessSync, constants, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { StyleProfile, ChatMessage, TruncationInfo, Config, Suggestion } from '../types.js';
 import { getErrorMessage, hasErrorCode } from '../utils/errors.js';
-import { isControlCode, scanAnsiSequence, sanitizeModelOutput, type Open } from '../utils/sanitize.js';
+import { sanitizeModelOutput } from '../utils/sanitize.js';
 
 function buildStyleGuidance(profile: StyleProfile): string {
   if (profile.totalCommits === 0) {
@@ -417,43 +417,6 @@ function toParsedSuggestion(current: { message: string; bodyLines: string[] }): 
   return {
     message: current.message,
     body: current.bodyLines.length > 0 ? current.bodyLines.join('\n').trim() : undefined,
-  };
-}
-
-export function createModelOutputSanitizer(): { push(text: string): string; flush(): string } {
-  // Holds only the unsettled tail: input from the start of an unterminated escape sequence onward.
-  let pending = '';
-  // Scan position within `pending` for that unterminated sequence, so each chunk is scanned once.
-  let resume: Open | undefined;
-  return {
-    push(text: string): string {
-      pending += text;
-      let out = '';
-      let i = 0;
-      let suspended: Open | undefined;
-      while (i < pending.length) {
-        const end = scanAnsiSequence(pending, i, i === 0 ? resume : undefined);
-        if (end !== null && typeof end === 'object') {
-          suspended = { at: end.at - i, intermediate: end.intermediate };
-          break;
-        }
-        if (typeof end === 'number') {
-          i = end;
-          continue;
-        }
-        if (!isControlCode(pending.charCodeAt(i))) out += pending[i];
-        i++;
-      }
-      pending = pending.slice(i);
-      resume = suspended;
-      return out;
-    },
-    flush(): string {
-      // A trailing unterminated escape sequence is dropped, as sanitizeModelOutput does.
-      pending = '';
-      resume = undefined;
-      return '';
-    },
   };
 }
 
