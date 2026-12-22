@@ -57,7 +57,7 @@ src/
 - **ESM-only**: `"type": "module"` in package.json. All imports use `.js` extensions (`from './foo.js'`). `verbatimModuleSyntax` is enabled in tsconfig.
 - **Zero runtime dependencies for LLM**: Only 3 deps — `commander` (CLI), `@clack/prompts` (interactive UI), `picocolors` (terminal colors).
 - **Provider abstraction**: All LLM providers implement the `Provider` interface from `types.ts`. Most use the OpenAI-compatible adapter; only Anthropic and Cohere have custom implementations.
-- **Config via env vars**: All config keys can be overridden with `COMMIT_ECHO_*` env vars (e.g., `COMMIT_ECHO_PROVIDER`, `COMMIT_ECHO_MODEL`). See `CONFIG_ENV_VARS` in `config/store.ts`.
+- **Config via env vars**: All config keys can be overridden with `COMMIT_ECHO_*` env vars (e.g., `COMMIT_ECHO_PROVIDER`, `COMMIT_ECHO_MODEL`). See the `ENV_VARS` map in `config/store.ts`.
 - **Config directory**: OS-aware (`~/.config/commit-echo` on Linux, `~/Library/Application Support/commit-echo` on macOS, `%APPDATA%/commit-echo` on Windows).
 - **Git operations**: Use `execSync`/`spawnSync` — no `simple-git` dependency. Diff buffer is 100MB. Commits use temp files (`git commit -F`).
 - **Style learning**: History stored as JSONL. `buildProfile()` analyzes recent commits for patterns (imperative mood, common prefixes, scope usage, body usage). The profile is injected into the system prompt as style guidance.

@@ -50,9 +50,6 @@ const ENV_VARS = {
   templatePath: 'COMMIT_ECHO_TEMPLATE_PATH',
 } as const;
 
-/** Environment variable names for configuration overrides. */
-export const CONFIG_ENV_VARS = Object.values(ENV_VARS);
-
 /**
  * Returns the value if it is a positive integer number, otherwise undefined.
  * Callers convert strings (env vars, CLI input) before calling.

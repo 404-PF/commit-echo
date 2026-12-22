@@ -4,7 +4,17 @@ import { tmpdir, platform } from 'node:os';
 import { dirname } from 'node:path';
 import test from 'node:test';
 
-import { getConfigPath, getConfigDir, getHistoryPath, loadConfig, saveConfig, invalidateConfigCache, CONFIG_ENV_VARS } from '../dist/config/store.js';
+import { getConfigPath, getConfigDir, getHistoryPath, loadConfig, saveConfig, invalidateConfigCache } from '../dist/config/store.js';
+
+const CONFIG_ENV_VARS = [
+  'COMMIT_ECHO_PROVIDER',
+  'COMMIT_ECHO_MODEL',
+  'COMMIT_ECHO_BASE_URL',
+  'COMMIT_ECHO_API_KEY',
+  'COMMIT_ECHO_HISTORY_SIZE',
+  'COMMIT_ECHO_MAX_DIFF_SIZE',
+  'COMMIT_ECHO_TEMPLATE_PATH',
+];
 
 async function waitForFileMode(path, expectedMode, timeoutMs = 2000) {
   const deadline = Date.now() + timeoutMs;
