@@ -45,6 +45,9 @@ async function withTempConfig(run, envOverrides = {}) {
   process.env.HOME = home;
   process.env.APPDATA = home;
   delete process.env.XDG_CONFIG_HOME;
+  for (const key of CONFIG_ENV_VARS) {
+    delete process.env[key];
+  }
 
   for (const [key, value] of Object.entries(envOverrides)) {
     process.env[key] = value;
