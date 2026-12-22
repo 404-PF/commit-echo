@@ -854,7 +854,12 @@ export async function runPrepareCommitMsgHook(
 
 function parsePendingHookEntry(raw: string, warn: PostCommitHookDeps['warn']): CommitEntry | undefined {
   try {
-    return JSON.parse(raw) as CommitEntry;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      warn('commit-echo hook: invalid pending hook entry; clearing stale state.');
+      return undefined;
+    }
+    return parsed as CommitEntry;
   } catch {
     warn('commit-echo hook: invalid pending hook entry; clearing stale state.');
     return undefined;
