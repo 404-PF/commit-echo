@@ -206,16 +206,13 @@ export function inspectTemplatePath(templatePath: string, checkReadable = true):
   return 'ok';
 }
 
-/**
- * Resolve the system prompt to use.
- *
- * Priority: loaded template (file-based) > systemPromptTemplate (inline) > built-in.
- * When a template file is configured (loadedTemplate provided or templatePath
- * set), inline templates are ignored entirely: an empty file side falls
- * straight through to the built-in prompt.
- */
 type LoadedTemplate = { systemTemplate?: string; userTemplate?: string };
 
+/**
+ * Priority: loaded template (file-based) > inline template > built-in.
+ * When a template file is loaded, inline templates are ignored: an empty file side falls through to the built-in prompt.
+ * Only awaits when a file must be read, so unconfigured prompts resolve synchronously.
+ */
 async function resolvePromptSide(
   side: keyof LoadedTemplate,
   inlineTemplate: string | undefined,
