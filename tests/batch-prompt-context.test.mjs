@@ -7,9 +7,19 @@ import test from 'node:test';
 
 import { batchCommand } from '../dist/commands/batch.js';
 import { generateSuggestionsStream } from '../dist/llm/client.js';
-import { CONFIG_ENV_VARS, getConfigPath, getHistoryPath, invalidateConfigCache } from '../dist/config/store.js';
+import { getConfigPath, getHistoryPath, invalidateConfigCache } from '../dist/config/store.js';
 
 import { git } from './helpers/git.mjs';
+
+const CONFIG_ENV_VARS = [
+  'COMMIT_ECHO_PROVIDER',
+  'COMMIT_ECHO_MODEL',
+  'COMMIT_ECHO_BASE_URL',
+  'COMMIT_ECHO_API_KEY',
+  'COMMIT_ECHO_HISTORY_SIZE',
+  'COMMIT_ECHO_MAX_DIFF_SIZE',
+  'COMMIT_ECHO_TEMPLATE_PATH',
+];
 
 function createTempDir(prefix) {
   return mkdtempSync(join(tmpdir(), prefix));
