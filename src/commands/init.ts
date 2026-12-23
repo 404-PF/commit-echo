@@ -121,6 +121,11 @@ async function uninstallHooksCommand(): Promise<void> {
   }
 }
 
+async function askOrCancel<T>(promptResult: Promise<T | symbol>): Promise<T | null> {
+  const result = await promptResult;
+  return isCancel(result) ? null : result;
+}
+
 interface ProviderSetup {
   providerKey: string;
   baseUrl?: string;
@@ -140,24 +145,28 @@ async function promptProvider(existingConfig: Config | null): Promise<ProviderSe
     hint: 'Any OpenAI-compatible API endpoint',
   });
 
-  const providerKey = await select({
-    message: 'Select an LLM provider:',
-    options: providerOptions,
-    initialValue: existingConfig?.provider,
-  });
-  if (isCancel(providerKey)) return null;
+  const providerKey = await askOrCancel(
+    select({
+      message: 'Select an LLM provider:',
+      options: providerOptions,
+      initialValue: existingConfig?.provider,
+    }),
+  );
+  if (providerKey === null) return null;
 
   if (providerKey === CUSTOM_PROVIDER_KEY) {
-    const urlResult = await text({
-      message: 'Enter the base URL for your OpenAI-compatible API:',
-      placeholder: 'https://api.example.com/v1',
-      initialValue: existingConfig?.baseUrl,
-      validate: (value) => {
-        if (!value) return 'Base URL is required';
-        return getBaseUrlError(value);
-      },
-    });
-    if (isCancel(urlResult)) return null;
+    const urlResult = await askOrCancel(
+      text({
+        message: 'Enter the base URL for your OpenAI-compatible API:',
+        placeholder: 'https://api.example.com/v1',
+        initialValue: existingConfig?.baseUrl,
+        validate: (value) => {
+          if (!value) return 'Base URL is required';
+          return getBaseUrlError(value);
+        },
+      }),
+    );
+    if (urlResult === null) return null;
     return { providerKey, baseUrl: trimTrailingSlashes(urlResult), apiKeyEnv: CUSTOM_API_KEY_ENV, needsApiKey: true };
   }
 
@@ -209,8 +218,8 @@ async function promptApiKey(
     provider.apiKeyEnv,
   );
 
-  const keyResult = await password(buildApiKeyPrompt(existingKey, provider.apiKeyEnv));
-  if (isCancel(keyResult)) return null;
+  const keyResult = await askOrCancel(password(buildApiKeyPrompt(existingKey, provider.apiKeyEnv)));
+  if (keyResult === null) return null;
 
   return resolveApiKeySelection(keyResult, storedKey, envKey);
 }
@@ -222,14 +231,16 @@ interface PromptModelDependencies {
 }
 
 async function promptModelManually(existingConfig: Config | null, promptText: typeof text): Promise<string | null> {
-  const manualResult = await promptText({
-    message: 'Enter model name manually:',
-    placeholder: existingConfig?.model ?? 'gpt-4o',
-    validate: (value) => {
-      if (!value.trim()) return 'Model name is required';
-    },
-  });
-  if (isCancel(manualResult)) return null;
+  const manualResult = await askOrCancel(
+    promptText({
+      message: 'Enter model name manually:',
+      placeholder: existingConfig?.model ?? 'gpt-4o',
+      validate: (value) => {
+        if (!value.trim()) return 'Model name is required';
+      },
+    }),
+  );
+  if (manualResult === null) return null;
   return manualResult.trim();
 }
 
@@ -264,12 +275,13 @@ export async function promptModel(
     modelSpinner.stop('Models fetched successfully.');
   }
 
-  const selectedModel = await dependencies.select({
-    message: 'Select a model:',
-    options: models.map((model) => ({ value: model, label: model })),
-    initialValue: existingConfig?.model,
-  });
-  return isCancel(selectedModel) ? null : selectedModel;
+  return askOrCancel(
+    dependencies.select({
+      message: 'Select a model:',
+      options: models.map((model) => ({ value: model, label: model })),
+      initialValue: existingConfig?.model,
+    }),
+  );
 }
 
 interface HistoryLimits {
@@ -282,21 +294,25 @@ function validatePositiveInteger(value: string): string | undefined {
 }
 
 async function promptHistoryLimits(existingConfig: Config | null): Promise<HistoryLimits | null> {
-  const historyResult = await text({
-    message: 'Number of recent commits to learn from:',
-    placeholder: String(DEFAULT_HISTORY_SIZE),
-    initialValue: String(existingConfig?.historySize ?? DEFAULT_HISTORY_SIZE),
-    validate: validatePositiveInteger,
-  });
-  if (isCancel(historyResult)) return null;
+  const historyResult = await askOrCancel(
+    text({
+      message: 'Number of recent commits to learn from:',
+      placeholder: String(DEFAULT_HISTORY_SIZE),
+      initialValue: String(existingConfig?.historySize ?? DEFAULT_HISTORY_SIZE),
+      validate: validatePositiveInteger,
+    }),
+  );
+  if (historyResult === null) return null;
 
-  const maxDiffResult = await text({
-    message: 'Maximum diff size (characters) to send to the LLM:',
-    placeholder: String(DEFAULT_MAX_DIFF_SIZE),
-    initialValue: String(existingConfig?.maxDiffSize ?? DEFAULT_MAX_DIFF_SIZE),
-    validate: validatePositiveInteger,
-  });
-  if (isCancel(maxDiffResult)) return null;
+  const maxDiffResult = await askOrCancel(
+    text({
+      message: 'Maximum diff size (characters) to send to the LLM:',
+      placeholder: String(DEFAULT_MAX_DIFF_SIZE),
+      initialValue: String(existingConfig?.maxDiffSize ?? DEFAULT_MAX_DIFF_SIZE),
+      validate: validatePositiveInteger,
+    }),
+  );
+  if (maxDiffResult === null) return null;
   return { historySize: Number(historyResult), maxDiffSize: Number(maxDiffResult) };
 }
 
@@ -308,19 +324,23 @@ interface PromptTemplates {
 
 async function promptCustomTemplates(existingConfig: Config | null): Promise<PromptTemplates | null> {
   note(`\nAvailable variables:\n${getAvailableTemplateVars()}\n` + `Leave empty to use the built-in prompt.\n`);
-  const sysResult = await text({
-    message: 'Custom system prompt template (optional):',
-    placeholder: 'You are a commit assistant...',
-    initialValue: existingConfig?.systemPromptTemplate,
-  });
-  if (isCancel(sysResult)) return null;
+  const sysResult = await askOrCancel(
+    text({
+      message: 'Custom system prompt template (optional):',
+      placeholder: 'You are a commit assistant...',
+      initialValue: existingConfig?.systemPromptTemplate,
+    }),
+  );
+  if (sysResult === null) return null;
 
-  const userResult = await text({
-    message: 'Custom user prompt template (optional):',
-    placeholder: 'Generate commit messages for:\n{{diff}}',
-    initialValue: existingConfig?.userPromptTemplate,
-  });
-  if (isCancel(userResult)) return null;
+  const userResult = await askOrCancel(
+    text({
+      message: 'Custom user prompt template (optional):',
+      placeholder: 'Generate commit messages for:\n{{diff}}',
+      initialValue: existingConfig?.userPromptTemplate,
+    }),
+  );
+  if (userResult === null) return null;
   return { systemPromptTemplate: sysResult || undefined, userPromptTemplate: userResult || undefined };
 }
 
@@ -337,25 +357,27 @@ async function promptTemplates(existingConfig: Config | null): Promise<PromptTem
         `Use --- on its own line to separate system prompt (above) from user prompt (below).\n` +
         `Without a separator, the entire file is used as the system prompt.\n`,
     );
-    const pathResult = await text({
-      message: 'Path to prompt template file:',
-      placeholder: '/path/to/commit-template.md',
-      initialValue: existingConfig?.templatePath,
-      validate: (value) => {
-        if (!value) return 'Path is required';
-        switch (inspectTemplatePath(value, false)) {
-          case 'missing':
-            return 'File not found. Enter an existing file path.';
-          case 'unreadable':
-            return 'Could not read the file; check the path and permissions.';
-          case 'not-file':
-            return 'Path is not a regular file';
-          case 'ok':
-            return undefined;
-        }
-      },
-    });
-    return isCancel(pathResult) ? null : { templatePath: resolve(pathResult) };
+    const pathResult = await askOrCancel(
+      text({
+        message: 'Path to prompt template file:',
+        placeholder: '/path/to/commit-template.md',
+        initialValue: existingConfig?.templatePath,
+        validate: (value) => {
+          if (!value) return 'Path is required';
+          switch (inspectTemplatePath(value, false)) {
+            case 'missing':
+              return 'File not found. Enter an existing file path.';
+            case 'unreadable':
+              return 'Could not read the file; check the path and permissions.';
+            case 'not-file':
+              return 'Path is not a regular file';
+            case 'ok':
+              return undefined;
+          }
+        },
+      }),
+    );
+    return pathResult === null ? null : { templatePath: resolve(pathResult) };
   }
 
   const useCustomPrompts = await confirm({
