@@ -1,6 +1,6 @@
 import { accessSync, constants, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import type { StyleProfile, ChatMessage, TruncationInfo, Config, Suggestion } from '../types.js';
+import type { StyleProfile, TruncationInfo, Config, Suggestion } from '../types.js';
 import { getErrorMessage, hasErrorCode } from '../utils/errors.js';
 import { sanitizeModelOutput } from '../utils/sanitize.js';
 
