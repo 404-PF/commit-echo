@@ -48,7 +48,6 @@ export interface ProviderInfo {
   baseUrl: string;
   apiKeyEnv: string;
   website: string;
-  docsUrl: string;
   needsApiKey: boolean;
 }
 

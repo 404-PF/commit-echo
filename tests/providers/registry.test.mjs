@@ -23,7 +23,6 @@ test('getProviderInfo returns built-in OpenRouter metadata', () => {
     baseUrl: 'https://openrouter.ai/api/v1',
     apiKeyEnv: 'OPENROUTER_API_KEY',
     website: 'https://openrouter.ai',
-    docsUrl: 'https://openrouter.ai/docs',
     needsApiKey: true,
   });
 });
@@ -42,14 +41,12 @@ test('all built-in providers expose required metadata', () => {
       assert.strictEqual(provider.baseUrl, '');
       assert.strictEqual(provider.apiKeyEnv, '');
       assert.strictEqual(provider.website, '');
-      assert.strictEqual(provider.docsUrl, '');
       assert.strictEqual(provider.needsApiKey, false);
       continue;
     }
 
     assert.match(provider.baseUrl, /^https?:\/\//);
     assert.match(provider.website, /^https?:\/\//);
-    assert.match(provider.docsUrl, /^https?:\/\//);
     assert.strictEqual(typeof provider.apiKeyEnv, 'string');
     assert.notStrictEqual(provider.apiKeyEnv, '');
 
