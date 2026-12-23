@@ -27,6 +27,39 @@ export type SseLineParser = (
   line: string,
 ) => ProviderStreamChunk | (ProviderStreamChunk | typeof SSE_STREAM_END)[] | typeof SSE_STREAM_END | null;
 
+const DEFAULT_STREAM_LABEL = 'Streaming request';
+
+async function readWithDeadline(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  { timeoutMs, controller, label }: { timeoutMs?: number; controller?: AbortController; label?: string },
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  // The fetch deadline ends at the response headers. Bound each body read
+  // separately so a slow but active SSE stream is not cut off mid-response.
+  const read = reader.read();
+  if (timeoutMs === undefined) return read;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${label ?? DEFAULT_STREAM_LABEL} timed out after ${timeoutMs}ms`));
+      controller?.abort();
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([read, deadline]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function assertLineLengths(lines: string[], maxLineLength: number | undefined, label: string | undefined): void {
+  if (maxLineLength !== undefined && lines.some((line) => line.length > maxLineLength)) {
+    throw new Error(
+      `${label ?? DEFAULT_STREAM_LABEL} exceeded the maximum SSE line length of ${maxLineLength} characters`,
+    );
+  }
+}
+
 /**
  * Read an SSE response body, split into lines, and yield parsed chunks.
  * Handles buffering for partial lines and ensures the reader is released
@@ -46,38 +79,14 @@ export async function* streamSseResponse(
 
   try {
     while (true) {
-      // The fetch deadline ends at the response headers. Bound each body read
-      // separately so a slow but active SSE stream is not cut off mid-response.
-      const read = reader.read();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const deadline =
-        options.timeoutMs === undefined
-          ? undefined
-          : new Promise<never>((_, reject) => {
-              timer = setTimeout(() => {
-                reject(new Error(`${options.label ?? 'Streaming request'} timed out after ${options.timeoutMs}ms`));
-                options.controller?.abort();
-              }, options.timeoutMs);
-            });
-      let result: ReadableStreamReadResult<Uint8Array>;
-      try {
-        result = deadline ? await Promise.race([read, deadline]) : await read;
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-      const { done, value } = result;
+      const { done, value } = await readWithDeadline(reader, options);
 
       if (value) {
         buffer += decoder.decode(value, { stream: !done });
       }
 
       const lines = buffer.split('\n');
-      const maxLineLength = options.maxLineLength;
-      if (maxLineLength !== undefined && lines.some((line) => line.length > maxLineLength)) {
-        throw new Error(
-          `${options.label ?? 'Streaming request'} exceeded the maximum SSE line length of ${maxLineLength} characters`,
-        );
-      }
+      assertLineLengths(lines, options.maxLineLength, options.label);
       // When not done, the last element is an incomplete line — put it back.
       // When done, keep all elements so the final line is processed below.
       buffer = done ? '' : (lines.pop() ?? '');
