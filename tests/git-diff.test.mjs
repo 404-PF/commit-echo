@@ -370,6 +370,33 @@ test('getUnstagedDiff skips an uncommitted embedded repo without dropping other 
   }
 });
 
+test('getUnstagedDiff includes staged and deeply nested files of an unborn embedded repo', () => {
+  const repoDir = initRepo();
+
+  try {
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    const nestedRepoDir = join(repoDir, 'nested');
+    const deepRepoDir = join(nestedRepoDir, 'deep');
+    mkdirSync(deepRepoDir, { recursive: true });
+    git(['init'], nestedRepoDir);
+    writeFileSync(join(nestedRepoDir, 'staged.txt'), 'staged content\n', 'utf-8');
+    git(['add', 'staged.txt'], nestedRepoDir);
+    git(['init'], deepRepoDir);
+    writeFileSync(join(deepRepoDir, 'deep.txt'), 'deep content\n', 'utf-8');
+
+    withCwd(repoDir, () => {
+      const result = getUnstagedDiff();
+
+      assert.equal(result.hasChanges, true);
+      assert.ok(result.diff.includes('nested/staged.txt'));
+      assert.ok(result.diff.includes('nested/deep/deep.txt'));
+      assert.ok(!result.diff.includes('new file mode 160000'));
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test('getUnstagedDiff handles diffs larger than the default execSync buffer', () => {
   const repoDir = initRepo();
 

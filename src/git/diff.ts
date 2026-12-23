@@ -396,10 +396,21 @@ function hasHeadCommit(cwd: string): boolean {
 // Files inside a nested repo without commits cannot be intent-to-added to the parent index, so they are listed for direct diffing.
 function listUnbornNestedFiles(repoRoot: string, nestedEntry: string): string[] {
   const nestedRoot = resolve(repoRoot, nestedEntry);
-  return runGitSync(['ls-files', '--others', '--exclude-standard', '-z'], gitDiffOptions(nestedRoot))
+  const files: string[] = [];
+  const entries = runGitSync(
+    ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+    gitDiffOptions(nestedRoot),
+  )
     .split('\0')
-    .filter(Boolean)
-    .map((file) => `${nestedEntry}${file}`);
+    .filter(Boolean);
+  for (const entry of entries) {
+    if (entry.endsWith('/')) {
+      files.push(...listUnbornNestedFiles(repoRoot, `${nestedEntry}${entry}`));
+    } else {
+      files.push(`${nestedEntry}${entry}`);
+    }
+  }
+  return files;
 }
 
 function diffUntrackedFileAgainstEmpty(repoRoot: string, file: string): string {
