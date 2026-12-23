@@ -9,18 +9,18 @@ function inRange(code: number, lo: number, hi: number): boolean {
   return code >= lo && code <= hi;
 }
 
-export function isControlCode(code: number): boolean {
+function isControlCode(code: number): boolean {
   return code <= 0x08 || inRange(code, 0x0b, 0x1f) || inRange(code, 0x7f, 0x9f);
 }
 
 // Where an unterminated sequence stopped scanning; `at` is an index into the scanned text.
 // `intermediate` is set when a CSI stopped while still reading intermediate bytes.
-export type Open = { at: number; intermediate: boolean };
-export type ScanResult = number | Open | null;
+type Open = { at: number; intermediate: boolean };
+type ScanResult = number | Open | null;
 
 // Returns the index just past a complete sequence starting at `start`, an Open resume point if the
 // sequence is unterminated at end of input, or null if `start` does not begin an escape sequence.
-export function scanAnsiSequence(text: string, start: number, resume?: Open): ScanResult {
+function scanAnsiSequence(text: string, start: number, resume?: Open): ScanResult {
   const from = resume && resume.at > start ? resume : undefined;
   const code = text.charCodeAt(start);
   if (code === C1_CSI) return scanCsi(text, from?.at ?? start + 1, from?.intermediate);
