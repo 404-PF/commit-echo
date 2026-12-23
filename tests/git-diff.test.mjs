@@ -397,6 +397,37 @@ test('getUnstagedDiff includes staged and deeply nested files of an unborn embed
   }
 });
 
+test('getUnstagedDiff renders staged embedded repos inside an unborn nested repo as gitlinks', () => {
+  const repoDir = initRepo();
+
+  try {
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    const nestedRepoDir = join(repoDir, 'nested');
+    const embeddedDir = join(nestedRepoDir, 'embedded');
+    mkdirSync(embeddedDir, { recursive: true });
+    git(['init'], nestedRepoDir);
+    git(['init'], embeddedDir);
+    git(['config', 'user.name', 'Embedded Test User'], embeddedDir);
+    git(['config', 'user.email', 'embedded-test@example.com'], embeddedDir);
+    writeFileSync(join(embeddedDir, 'inner.txt'), 'inner\n', 'utf-8');
+    git(['add', 'inner.txt'], embeddedDir);
+    git(['commit', '-m', 'inner commit'], embeddedDir);
+    const embeddedSha = git(['rev-parse', 'HEAD'], embeddedDir).trim();
+    git(['add', 'embedded'], nestedRepoDir);
+
+    withCwd(repoDir, () => {
+      const result = getUnstagedDiff();
+
+      assert.equal(result.hasChanges, true);
+      assert.ok(result.diff.includes('diff --git a/nested/embedded b/nested/embedded'));
+      assert.ok(result.diff.includes('new file mode 160000'));
+      assert.ok(result.diff.includes(`+Subproject commit ${embeddedSha}`));
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test('getUnstagedDiff handles diffs larger than the default execSync buffer', () => {
   const repoDir = initRepo();
 

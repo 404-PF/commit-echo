@@ -345,7 +345,7 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
     .filter(Boolean);
 
   const pathspecs: string[] = [];
-  const unbornNestedFiles: string[] = [];
+  const unbornNestedFiles: UnbornNestedFile[] = [];
   for (const entry of untrackedEntries) {
     if (!entry.endsWith('/')) {
       pathspecs.push(entry);
@@ -378,7 +378,9 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
   }
 
   for (const file of unbornNestedFiles) {
-    parts.push(diffUntrackedFileAgainstEmpty(repoRoot, file));
+    parts.push(
+      file.sha ? diffGitlinkAgainstEmpty(file.path, file.sha) : diffUntrackedFileAgainstEmpty(repoRoot, file.path),
+    );
   }
 
   return joinDiffParts(parts.filter((part) => part.trim().length > 0));
@@ -393,10 +395,24 @@ function hasHeadCommit(cwd: string): boolean {
   }
 }
 
+interface UnbornNestedFile {
+  path: string;
+  sha?: string;
+}
+
 // Files inside a nested repo without commits cannot be intent-to-added to the parent index, so they are listed for direct diffing.
-function listUnbornNestedFiles(repoRoot: string, nestedEntry: string): string[] {
+// Staged embedded repos (gitlinks) are returned with their commit sha so they can be rendered without `--no-index`.
+function listUnbornNestedFiles(repoRoot: string, nestedEntry: string): UnbornNestedFile[] {
   const nestedRoot = resolve(repoRoot, nestedEntry);
-  const files: string[] = [];
+  const gitlinks = new Map<string, string>();
+  for (const line of runGitSync(['ls-files', '--stage', '-z'], gitDiffOptions(nestedRoot)).split('\0')) {
+    const tab = line.indexOf('\t');
+    if (tab === -1) continue;
+    const [mode, sha] = line.slice(0, tab).split(' ');
+    if (mode === '160000') gitlinks.set(line.slice(tab + 1), sha);
+  }
+
+  const files: UnbornNestedFile[] = [];
   const entries = runGitSync(
     ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
     gitDiffOptions(nestedRoot),
@@ -407,10 +423,23 @@ function listUnbornNestedFiles(repoRoot: string, nestedEntry: string): string[] 
     if (entry.endsWith('/')) {
       files.push(...listUnbornNestedFiles(repoRoot, `${nestedEntry}${entry}`));
     } else {
-      files.push(`${nestedEntry}${entry}`);
+      files.push({ path: `${nestedEntry}${entry}`, sha: gitlinks.get(entry) });
     }
   }
   return files;
+}
+
+function diffGitlinkAgainstEmpty(file: string, sha: string): string {
+  return [
+    `diff --git a/${file} b/${file}`,
+    'new file mode 160000',
+    `index 0000000..${sha.slice(0, 7)}`,
+    '--- /dev/null',
+    `+++ b/${file}`,
+    '@@ -0,0 +1 @@',
+    `+Subproject commit ${sha}`,
+    '',
+  ].join('\n');
 }
 
 function diffUntrackedFileAgainstEmpty(repoRoot: string, file: string): string {
