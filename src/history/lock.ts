@@ -72,9 +72,21 @@ async function readHistoryLockSnapshot(lockPath: string): Promise<HistoryLockSna
 }
 
 // `link` fails if a new writer already holds lockPath, so their lock is never clobbered.
-export async function restoreDetachedHistoryLock(detachedPath: string, lockPath: string): Promise<void> {
-  await link(detachedPath, lockPath).catch(() => {});
-  await unlink(detachedPath).catch(() => {});
+// When restore fails, keep the detached file instead of unlinking it so the conflict
+// stays observable and a displaced holder's lock file is not silently dropped.
+export async function restoreDetachedHistoryLock(detachedPath: string, lockPath: string): Promise<boolean> {
+  try {
+    await link(detachedPath, lockPath);
+  } catch (error) {
+    if (hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'EEXIST')) return false;
+    throw error;
+  }
+  try {
+    await unlink(detachedPath);
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) throw error;
+  }
+  return true;
 }
 
 async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<boolean> {
@@ -97,8 +109,8 @@ async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<
         return false;
       }
       await unlink(releasePath);
-    } catch {
-      // File already gone — fine.
+    } catch (error) {
+      if (!hasErrorCode(error, 'ENOENT')) throw error;
     }
     return true;
   } catch (error) {
@@ -172,8 +184,8 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
             // The owner renewed or a new writer took the lock after our check — restore it.
             await restoreDetachedHistoryLock(staleRemovalPath, lockPath);
           }
-        } catch {
-          // File already gone — fine.
+        } catch (error) {
+          if (!hasErrorCode(error, 'ENOENT')) throw error;
         }
       }
     } catch (error) {

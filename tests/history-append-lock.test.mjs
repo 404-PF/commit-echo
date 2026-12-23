@@ -366,8 +366,9 @@ test('restoreDetachedHistoryLock restores the lock and removes the detached file
   try {
     await writeFile(detachedPath, 'original-owner');
 
-    await restoreDetachedHistoryLock(detachedPath, lockPath);
+    const restored = await restoreDetachedHistoryLock(detachedPath, lockPath);
 
+    assert.equal(restored, true);
     assert.equal(await readFile(lockPath, 'utf-8'), 'original-owner');
     await assert.rejects(readFile(detachedPath, 'utf-8'), { code: 'ENOENT' });
   } finally {
@@ -375,7 +376,7 @@ test('restoreDetachedHistoryLock restores the lock and removes the detached file
   }
 });
 
-test('restoreDetachedHistoryLock leaves another writer lock and removes the detached file', async () => {
+test('restoreDetachedHistoryLock leaves another writer lock and keeps the detached file on conflict', async () => {
   const home = await mkdtemp(join(tmpdir(), 'commit-echo-history-restore-conflict-'));
   const lockPath = join(home, 'history.jsonl.lock');
   const detachedPath = `${lockPath}.detached`;
@@ -384,10 +385,11 @@ test('restoreDetachedHistoryLock leaves another writer lock and removes the deta
     await writeFile(detachedPath, 'original-owner');
     await writeFile(lockPath, 'competing-owner');
 
-    await restoreDetachedHistoryLock(detachedPath, lockPath);
+    const restored = await restoreDetachedHistoryLock(detachedPath, lockPath);
 
+    assert.equal(restored, false);
     assert.equal(await readFile(lockPath, 'utf-8'), 'competing-owner');
-    await assert.rejects(readFile(detachedPath, 'utf-8'), { code: 'ENOENT' });
+    assert.equal(await readFile(detachedPath, 'utf-8'), 'original-owner');
   } finally {
     await rm(home, { recursive: true, force: true });
   }
