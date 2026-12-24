@@ -502,18 +502,21 @@ export function rollbackHead(
   }
 }
 
-function readGitOutputOr(args: string[], fallback: string, cwd: string, stdio?: 'pipe'): string {
+function readGitOutputOr(args: string[], fallback: string, cwd: string): string {
   try {
-    return runGitSync(args, { cwd, env: getGitEnv(), stdio }).trim();
+    return runGitSync(args, { cwd, env: getGitEnv(), stdio: 'pipe' }).trim();
   } catch {
     return fallback;
   }
 }
 
 export function getBranchName(cwd = process.cwd()): string {
-  return readGitOutputOr(['rev-parse', '--abbrev-ref', 'HEAD'], 'unknown', cwd);
+  return (
+    readGitOutputOr(['symbolic-ref', '--quiet', '--short', 'HEAD'], '', cwd) ||
+    readGitOutputOr(['rev-parse', '--abbrev-ref', 'HEAD'], 'unknown', cwd)
+  );
 }
 
 export function getLastCommitMessage(cwd = process.cwd()): string {
-  return readGitOutputOr(['log', '-1', '--format=%s'], '', cwd, 'pipe');
+  return readGitOutputOr(['log', '-1', '--format=%s'], '', cwd);
 }

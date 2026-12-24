@@ -518,6 +518,20 @@ test('getBranchName returns the current branch name', () => {
   }
 });
 
+test('getBranchName returns the unborn branch name on a repo without commits', () => {
+  const repoDir = initRepo();
+
+  try {
+    const branchName = git(['symbolic-ref', '--short', 'HEAD'], repoDir).trim();
+
+    withCwd(repoDir, () => {
+      assert.equal(getBranchName(), branchName);
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test('getBranchName returns unknown when git command fails', () => {
   const dir = createTempDir();
 
