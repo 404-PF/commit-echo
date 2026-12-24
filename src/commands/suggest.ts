@@ -541,11 +541,9 @@ export async function suggestCommand(
 
     if (options.autoCommit && suggestions.length > 0) {
       const first = suggestions[0]!;
-      if (shouldCommit) {
-        return acceptAndCommit(first, config, diffResult.diff, true, prompts);
-      }
-      printSelectedSuggestion(first);
-      return true;
+      return finishSelection(first, shouldCommit, () =>
+        commitWithVerifiedIndexSnapshot(first, config, diffResult.diff),
+      );
     }
 
     const result = await selectAndFinish(suggestions, config, diffResult.diff, shouldCommit, prompts);
@@ -601,11 +599,7 @@ async function selectAndFinish(
       return false;
     }
 
-    if (shouldCommit) {
-      return acceptAndCommit(selected, config, diff, false, prompts);
-    }
-    printSelectedSuggestion(selected);
-    return true;
+    return finishSelection(selected, shouldCommit, () => acceptAndCommit(selected, config, diff, prompts));
   } catch (err) {
     const message = getErrorMessage(err, 'Unknown error');
     outro(pc.red(message));
@@ -613,19 +607,21 @@ async function selectAndFinish(
   }
 }
 
+async function finishSelection(
+  selected: Suggestion,
+  shouldCommit: boolean,
+  commit: () => Promise<boolean>,
+): Promise<boolean> {
+  printSelectedSuggestion(selected);
+  return shouldCommit ? commit() : true;
+}
+
 async function acceptAndCommit(
   selected: Suggestion,
   config: Config,
   diff: string,
-  auto: boolean,
   prompts: SuggestPromptAdapter,
 ): Promise<boolean> {
-  printSelectedSuggestion(selected);
-
-  if (auto) {
-    return commitWithVerifiedIndexSnapshot(selected, config, diff);
-  }
-
   const edit = await prompts.confirm({
     message: 'Edit message before committing?',
     initialValue: false,
