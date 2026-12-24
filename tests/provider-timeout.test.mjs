@@ -288,3 +288,20 @@ test('rejects oversized successful JSON response bodies', async () => {
     (error) => error.message === 'Provider response exceeded 10485760 bytes',
   );
 });
+
+test('rejects successful JSON bodies that continue past the byte limit exactly at the boundary', async () => {
+  const { readResponseJsonWithTimeout } = await import('../dist/providers/request.js');
+  const limit = 10 * 1024 * 1024;
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode('x'.repeat(limit)));
+      controller.enqueue(encoder.encode('y'));
+      controller.close();
+    },
+  });
+  await assert.rejects(
+    readResponseJsonWithTimeout(new Response(body), new AbortController(), 'Provider response'),
+    (error) => error.message === 'Provider response exceeded 10485760 bytes',
+  );
+});

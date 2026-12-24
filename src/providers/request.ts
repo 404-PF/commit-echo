@@ -261,7 +261,7 @@ async function readResponseTextWithTimeout(
         const chunk = value.subarray(0, Math.max(0, maxBytes - bytesRead));
         bytesRead += chunk.byteLength;
         text += decoder.decode(chunk, { stream: true });
-        if (bytesRead >= maxBytes) {
+        if (!throwOnLimit && bytesRead >= maxBytes) {
           void reader.cancel().catch(() => undefined);
           break;
         }
