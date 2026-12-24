@@ -1,4 +1,4 @@
-import pc from 'picocolors';
+import { createColors } from 'picocolors';
 import { CONFIG_SET_KEYS } from './config.js';
 
 export type SupportedShell = 'bash' | 'zsh' | 'fish' | 'powershell';
@@ -697,35 +697,33 @@ function shouldUseColor(argv: readonly string[]): boolean {
 
 /** Prints a help message showing available shell targets. */
 function printHelp(useColor: boolean): void {
-  const bold = useColor ? pc.bold : (s: string) => s;
-  const cyan = useColor ? pc.cyan : (s: string) => s;
-  const green = useColor ? pc.green : (s: string) => s;
-  const dim = useColor ? pc.dim : (s: string) => s;
+  const colors = createColors(useColor);
 
-  console.log(bold('Generate shell completion scripts for commit-echo.\n'));
-  console.log(cyan('Usage:'));
+  console.log(colors.bold('Generate shell completion scripts for commit-echo.\n'));
+  console.log(colors.cyan('Usage:'));
   console.log('  commit-echo completion <shell>\n');
-  console.log(cyan('Supported shells:'));
-  console.log(`  ${green('bash')}       - Bash completion script`);
-  console.log(`  ${green('zsh')}        - Zsh completion script`);
-  console.log(`  ${green('fish')}       - Fish completion script`);
-  console.log(`  ${green('powershell')} - PowerShell completion script\n`);
-  console.log(cyan('Examples:'));
-  console.log(`  ${dim('# Bash (system-wide, recommended)')}`);
+  console.log(colors.cyan('Supported shells:'));
+  console.log(`  ${colors.green('bash')}       - Bash completion script`);
+  console.log(`  ${colors.green('zsh')}        - Zsh completion script`);
+  console.log(`  ${colors.green('fish')}       - Fish completion script`);
+  console.log(`  ${colors.green('powershell')} - PowerShell completion script\n`);
+  console.log(colors.cyan('Examples:'));
+  console.log(`  ${colors.dim('# Bash (system-wide, recommended)')}`);
   console.log('  sudo commit-echo completion bash > /etc/bash_completion.d/commit-echo\n');
-  console.log(`  ${dim('# Bash (per-user, requires bash-completion on PATH)')}`);
+  console.log(`  ${colors.dim('# Bash (per-user, requires bash-completion on PATH)')}`);
   console.log('  commit-echo completion bash > ~/.local/share/bash-completion/completions/commit-echo\n');
-  console.log(`  ${dim('# Zsh')}`);
+  console.log(`  ${colors.dim('# Zsh')}`);
   console.log('  commit-echo completion zsh > ~/.zfunc/_commit-echo\n');
-  console.log(`  ${dim('# Fish')}`);
+  console.log(`  ${colors.dim('# Fish')}`);
   console.log('  commit-echo completion fish > ~/.config/fish/completions/commit-echo.fish\n');
-  console.log(`  ${dim('# PowerShell')}`);
+  console.log(`  ${colors.dim('# PowerShell')}`);
   console.log('  commit-echo completion powershell | Out-String | Invoke-Expression');
 }
 
 /** The completion command action: outputs the requested shell script. */
 export function completionCommand(shell?: string): void {
   const useColor = shouldUseColor(process.argv);
+  const colors = createColors(useColor);
 
   if (!shell) {
     printHelp(useColor);
@@ -736,7 +734,7 @@ export function completionCommand(shell?: string): void {
 
   if (!isSupportedShell(normalized)) {
     const error = `Unsupported shell: "${shell}". Supported shells: ${VALID_SHELLS.join(', ')}`;
-    console.error(useColor ? pc.red(error) : error);
+    console.error(colors.red(error));
     process.exitCode = 1;
     return;
   }
