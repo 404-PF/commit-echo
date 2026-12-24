@@ -8,40 +8,24 @@ import { promisify } from 'node:util';
 import { maskApiKey } from '../dist/commands/config.js';
 import { resolveApiKey } from '../dist/llm/client.js';
 import { assertFriendlyCommandError, assertJsonCommandError, writeInvalidConfig } from './cli-error-helpers.mjs';
+import { cliEnvFor, runCli } from './helpers/cli.mjs';
 import { configDirFor } from './helpers/config-dir.mjs';
 import { withTempHome } from './helpers/temp-home.mjs';
+
 const execFileAsync = promisify(execFile);
 
-/** Builds an environment that keeps config reads inside the test home directory. */
-function envFor(homeDir) {
-  // Drop COMMIT_ECHO_BASE_URL from the inherited environment so the
-  // missing-baseUrl rejection test can't be satisfied by a developer's shell
-  // override; the env-only test adds it explicitly.
-  const parentEnv = { ...process.env };
-  delete parentEnv.COMMIT_ECHO_BASE_URL;
-
-  return {
-    ...parentEnv,
-    APPDATA: join(homeDir, 'AppData', 'Roaming'),
-    FORCE_COLOR: '0',
-    HOME: homeDir,
-    NO_COLOR: '1',
-    XDG_CONFIG_HOME: join(homeDir, '.config'),
-  };
-}
+// Drop COMMIT_ECHO_BASE_URL so the missing-baseUrl rejection test can't be satisfied
+// by a developer's shell override; the env-only test adds it explicitly.
+const envFor = (homeDir) => cliEnvFor(homeDir, { COMMIT_ECHO_BASE_URL: undefined });
 
 /** Runs the built config command against an isolated test home. */
-async function runConfig(homeDir) {
-  return execFileAsync(process.execPath, ['dist/index.js', '--no-color', 'config'], {
-    env: envFor(homeDir),
-  });
+function runConfig(homeDir) {
+  return runCli(homeDir, ['config'], { env: { COMMIT_ECHO_BASE_URL: undefined } });
 }
 
 /** Runs the built config command with extra arguments against an isolated test home. */
-async function runConfigWithArgs(homeDir, args = []) {
-  return execFileAsync(process.execPath, ['dist/index.js', '--no-color', 'config', ...args], {
-    env: envFor(homeDir),
-  });
+function runConfigWithArgs(homeDir, args = []) {
+  return runCli(homeDir, ['config', ...args], { env: { COMMIT_ECHO_BASE_URL: undefined } });
 }
 
 /** Writes a representative config file with optional field overrides. */
@@ -469,16 +453,12 @@ test('config set accepts an environment-provided baseUrl for the custom provider
   await withTempHome(async (homeDir) => {
     writeConfig(homeDir, { baseUrl: undefined, provider: 'openai' });
 
-    await execFileAsync(
-      process.execPath,
-      ['dist/index.js', '--no-color', 'config', 'set', 'provider', '__custom__'],
-      {
-        env: {
-          ...envFor(homeDir),
-          COMMIT_ECHO_BASE_URL: 'https://env-custom.example.test/v1',
-        },
+    await execFileAsync(process.execPath, ['dist/index.js', '--no-color', 'config', 'set', 'provider', '__custom__'], {
+      env: {
+        ...envFor(homeDir),
+        COMMIT_ECHO_BASE_URL: 'https://env-custom.example.test/v1',
       },
-    );
+    });
 
     const config = readConfig(homeDir);
 
@@ -493,16 +473,12 @@ test('config set rejects a malformed environment baseUrl for the custom provider
 
     await assert.rejects(
       () =>
-        execFileAsync(
-          process.execPath,
-          ['dist/index.js', '--no-color', 'config', 'set', 'provider', '__custom__'],
-          {
-            env: {
-              ...envFor(homeDir),
-              COMMIT_ECHO_BASE_URL: 'not-a-url',
-            },
+        execFileAsync(process.execPath, ['dist/index.js', '--no-color', 'config', 'set', 'provider', '__custom__'], {
+          env: {
+            ...envFor(homeDir),
+            COMMIT_ECHO_BASE_URL: 'not-a-url',
           },
-        ),
+        }),
       (error) => {
         assert.equal(error.code, 1);
         assert.match(error.stdout + error.stderr, /baseUrl must be a valid URL/);
@@ -517,16 +493,12 @@ test('config set ignores an invalid environment baseUrl for non-custom operation
   await withTempHome(async (homeDir) => {
     writeConfig(homeDir, { baseUrl: undefined, provider: 'openai', model: 'gpt-4o' });
 
-    await execFileAsync(
-      process.execPath,
-      ['dist/index.js', '--no-color', 'config', 'set', 'model', 'gpt-4o-mini'],
-      {
-        env: {
-          ...envFor(homeDir),
-          COMMIT_ECHO_BASE_URL: 'not-a-url',
-        },
+    await execFileAsync(process.execPath, ['dist/index.js', '--no-color', 'config', 'set', 'model', 'gpt-4o-mini'], {
+      env: {
+        ...envFor(homeDir),
+        COMMIT_ECHO_BASE_URL: 'not-a-url',
       },
-    );
+    });
 
     const config = readConfig(homeDir);
     assert.equal(config.model, 'gpt-4o-mini');
@@ -607,11 +579,9 @@ test('config set allows unrelated updates on an env-backed custom provider', asy
   await withTempHome(async (homeDir) => {
     writeConfig(homeDir, { baseUrl: undefined, provider: '__custom__', model: 'gpt-4o' });
 
-    await execFileAsync(
-      process.execPath,
-      ['dist/index.js', '--no-color', 'config', 'set', 'model', 'gpt-4o-mini'],
-      { env: envFor(homeDir) },
-    );
+    await execFileAsync(process.execPath, ['dist/index.js', '--no-color', 'config', 'set', 'model', 'gpt-4o-mini'], {
+      env: envFor(homeDir),
+    });
 
     const config = readConfig(homeDir);
     assert.equal(config.model, 'gpt-4o-mini');
@@ -743,10 +713,14 @@ test('config set stores relative templatePath values as absolute paths', async (
     const templatePath = join(homeDir, 'relative-template.md');
     writeFileSync(templatePath, 'System: {{branch}}\nUser: {{diff}}\n', 'utf-8');
 
-    await execFileAsync(process.execPath, [cliPath, '--no-color', 'config', 'set', 'templatePath', 'relative-template.md'], {
-      cwd: homeDir,
-      env: envFor(homeDir),
-    });
+    await execFileAsync(
+      process.execPath,
+      [cliPath, '--no-color', 'config', 'set', 'templatePath', 'relative-template.md'],
+      {
+        cwd: homeDir,
+        env: envFor(homeDir),
+      },
+    );
 
     const config = readConfig(homeDir);
     assert.equal(config.templatePath, realpathSync(templatePath));
