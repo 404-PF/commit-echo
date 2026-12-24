@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
 import test from 'node:test';
@@ -523,10 +523,21 @@ test('getBranchName returns the unborn branch name on a repo without commits', (
 
   try {
     const branchName = git(['symbolic-ref', '--short', 'HEAD'], repoDir).trim();
+    const diffModuleUrl = new URL('../dist/git/diff.js', import.meta.url).href;
+    const child = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { getBranchName } = await import(${JSON.stringify(diffModuleUrl)});
+         process.stdout.write(getBranchName());`,
+      ],
+      { cwd: repoDir, encoding: 'utf8' },
+    );
 
-    withCwd(repoDir, () => {
-      assert.equal(getBranchName(), branchName);
-    });
+    assert.equal(child.status, 0);
+    assert.equal(child.stdout, branchName);
+    assert.equal(child.stderr, '');
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
