@@ -344,35 +344,116 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
     .split('\0')
     .filter(Boolean);
 
-  const pathspecs = untrackedEntries.filter((entry) => {
+  const pathspecs: string[] = [];
+  const unbornNestedFiles: UnbornNestedFile[] = [];
+  for (const entry of untrackedEntries) {
     if (!entry.endsWith('/')) {
-      return true;
+      pathspecs.push(entry);
+      continue;
     }
 
+    if (hasHeadCommit(resolve(repoRoot, entry))) {
+      pathspecs.push(entry);
+    } else {
+      unbornNestedFiles.push(...listUnbornNestedFiles(repoRoot, entry));
+    }
+  }
+
+  const parts: string[] = [];
+  if (pathspecs.length > 0) {
+    const { tempDir, indexFile: tempIndex } = copyIndexToTempDir(cwd);
     try {
-      runGitSync(['rev-parse', '--verify', 'HEAD'], gitPipeOptions(resolve(repoRoot, entry)));
-      return true;
-    } catch {
-      return false;
+      const options = gitDiffOptions(repoRoot, { GIT_INDEX_FILE: tempIndex });
+      stageIntentToAddInTempIndex(repoRoot, pathspecs, options.env);
+
+      parts.push(
+        runGitSync(
+          withDiffRendering(['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--', ...pathspecs]),
+          options,
+        ),
+      );
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
     }
-  });
-  if (pathspecs.length === 0) {
-    return '';
   }
 
-  const { tempDir, indexFile: tempIndex } = copyIndexToTempDir(cwd);
-
-  try {
-    const options = gitDiffOptions(repoRoot, { GIT_INDEX_FILE: tempIndex });
-    stageIntentToAddInTempIndex(repoRoot, pathspecs, options.env);
-
-    return runGitSync(
-      withDiffRendering(['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--', ...pathspecs]),
-      options,
+  for (const file of unbornNestedFiles) {
+    parts.push(
+      file.sha ? diffGitlinkAgainstEmpty(file.path, file.sha) : diffUntrackedFileAgainstEmpty(repoRoot, file.path),
     );
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true });
   }
+
+  return joinDiffParts(parts.filter((part) => part.trim().length > 0));
+}
+
+function hasHeadCommit(cwd: string): boolean {
+  try {
+    runGitSync(['rev-parse', '--verify', 'HEAD'], gitPipeOptions(cwd));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface UnbornNestedFile {
+  path: string;
+  sha?: string;
+}
+
+// Files inside a nested repo without commits cannot be intent-to-added to the parent index, so they are listed for direct diffing.
+// Staged embedded repos (gitlinks) are returned with their commit sha so they can be rendered without `--no-index`.
+function listUnbornNestedFiles(repoRoot: string, nestedEntry: string): UnbornNestedFile[] {
+  const nestedRoot = resolve(repoRoot, nestedEntry);
+  const gitlinks = new Map<string, string>();
+  for (const line of runGitSync(['ls-files', '--stage', '-z'], gitDiffOptions(nestedRoot)).split('\0')) {
+    const tab = line.indexOf('\t');
+    if (tab === -1) continue;
+    const [mode, sha] = line.slice(0, tab).split(' ');
+    if (mode === '160000') gitlinks.set(line.slice(tab + 1), sha);
+  }
+
+  const files: UnbornNestedFile[] = [];
+  const entries = runGitSync(
+    ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+    gitDiffOptions(nestedRoot),
+  )
+    .split('\0')
+    .filter(Boolean);
+  for (const entry of entries) {
+    if (entry.endsWith('/')) {
+      files.push(...listUnbornNestedFiles(repoRoot, `${nestedEntry}${entry}`));
+    } else {
+      files.push({ path: `${nestedEntry}${entry}`, sha: gitlinks.get(entry) });
+    }
+  }
+  return files;
+}
+
+function diffGitlinkAgainstEmpty(file: string, sha: string): string {
+  return [
+    `diff --git a/${file} b/${file}`,
+    'new file mode 160000',
+    `index 0000000..${sha.slice(0, 7)}`,
+    '--- /dev/null',
+    `+++ b/${file}`,
+    '@@ -0,0 +1 @@',
+    `+Subproject commit ${sha}`,
+    '',
+  ].join('\n');
+}
+
+function diffUntrackedFileAgainstEmpty(repoRoot: string, file: string): string {
+  const result = spawnSync(
+    getGitExecutable(),
+    withDiffRendering(['diff', '--no-index', '--no-color', '--no-ext-diff', '--', '/dev/null', file]),
+    { ...gitDiffOptions(repoRoot), encoding: 'utf-8', stdio: 'pipe' },
+  );
+  // `git diff --no-index` exits 1 when the files differ, which is the expected case here.
+  if (result.error) throw result.error;
+  if (result.status !== 0 && result.status !== 1) {
+    assertSpawnSucceeded(result, 'git diff --no-index');
+  }
+  return result.stdout;
 }
 
 function stageIntentToAddInTempIndex(cwd: string, pathspecs: string[], env: NodeJS.ProcessEnv): void {
