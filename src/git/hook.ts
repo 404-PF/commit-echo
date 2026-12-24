@@ -120,6 +120,10 @@ function toShellPath(value: string): string {
   return value.replace(/\\/g, '/');
 }
 
+function normalizeHookPath(value: string): string {
+  return toShellPath(value).replace(/\/+/g, '/');
+}
+
 function shellQuoteLiteral(value: string): string {
   // POSIX-safe single-quote escaping: 'abc' -> 'abc', a'b -> 'a'"'"'b'
   return `'${value.replace(/'/g, `'"'"'`)}'`;
@@ -134,7 +138,7 @@ function shellQuote(value: string): string {
 }
 
 function legacyPathSuffix(value: string): string {
-  const normalized = toShellPath(value).replace(/\/+/g, '/');
+  const normalized = normalizeHookPath(value);
   const gitDirectoryIndex = normalized.lastIndexOf('/.git/');
   if (gitDirectoryIndex >= 0) {
     return normalized.slice(gitDirectoryIndex + 1);
@@ -170,7 +174,7 @@ function referencesBackupPath(content: string, backupPath: string, legacyBackupS
     return false;
   }
 
-  const referencedPath = toShellPath(match[1]).replace(/\/+/g, '/');
+  const referencedPath = normalizeHookPath(match[1]);
   return referencedPath === legacyBackupSuffix || referencedPath.endsWith(`/${legacyBackupSuffix}`);
 }
 
