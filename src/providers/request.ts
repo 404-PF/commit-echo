@@ -3,6 +3,7 @@ import { sanitizeModelOutput } from '../utils/sanitize.js';
 
 export const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS = 30_000;
 const MAX_ERROR_BODY_BYTES = 4096;
+const MAX_SUCCESS_BODY_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_CHAT_TEMPERATURE = 0.7;
 export const DEFAULT_CHAT_MAX_TOKENS = 1024;
 
@@ -229,6 +230,7 @@ async function readResponseTextWithTimeout(
   label: string,
   timeoutMs = DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   maxBytes = Infinity,
+  throwOnLimit = false,
 ): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) {
@@ -252,10 +254,14 @@ async function readResponseTextWithTimeout(
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
+        if (throwOnLimit && bytesRead + value.byteLength > maxBytes) {
+          void reader.cancel().catch(() => undefined);
+          throw new Error(`${label} exceeded ${maxBytes} bytes`);
+        }
         const chunk = value.subarray(0, Math.max(0, maxBytes - bytesRead));
         bytesRead += chunk.byteLength;
         text += decoder.decode(chunk, { stream: true });
-        if (bytesRead >= maxBytes) {
+        if (!throwOnLimit && bytesRead >= maxBytes) {
           void reader.cancel().catch(() => undefined);
           break;
         }
@@ -327,6 +333,13 @@ export async function readResponseJsonWithTimeout<T>(
   controller: AbortController,
   label: string,
 ): Promise<T> {
-  const text = await readResponseTextWithTimeout(response, controller, label);
+  const text = await readResponseTextWithTimeout(
+    response,
+    controller,
+    label,
+    DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+    MAX_SUCCESS_BODY_BYTES,
+    true,
+  );
   return JSON.parse(text) as T;
 }

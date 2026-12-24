@@ -67,7 +67,6 @@ test('sanitizes control characters in provider error bodies while keeping printa
   assert.equal(message, 'Provider error (400): okred text');
 });
 
-
 test('preserves the reason when the caller aborts a provider request', async () => {
   const originalFetch = globalThis.fetch;
   try {
@@ -279,4 +278,30 @@ test('preserves external cancellation after response headers for streaming reque
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('rejects oversized successful JSON response bodies', async () => {
+  const { readResponseJsonWithTimeout } = await import('../dist/providers/request.js');
+  const oversized = new Response('x'.repeat(10 * 1024 * 1024 + 1));
+  await assert.rejects(
+    readResponseJsonWithTimeout(oversized, new AbortController(), 'Provider response'),
+    (error) => error.message === 'Provider response exceeded 10485760 bytes',
+  );
+});
+
+test('rejects successful JSON bodies that continue past the byte limit exactly at the boundary', async () => {
+  const { readResponseJsonWithTimeout } = await import('../dist/providers/request.js');
+  const limit = 10 * 1024 * 1024;
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode('x'.repeat(limit)));
+      controller.enqueue(encoder.encode('y'));
+      controller.close();
+    },
+  });
+  await assert.rejects(
+    readResponseJsonWithTimeout(new Response(body), new AbortController(), 'Provider response'),
+    (error) => error.message === 'Provider response exceeded 10485760 bytes',
+  );
 });
