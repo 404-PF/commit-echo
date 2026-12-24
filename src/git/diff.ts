@@ -209,6 +209,27 @@ function withDiffRendering(args: string[]): string[] {
   return ['-c', 'diff.mnemonicPrefix=false', ...args];
 }
 
+interface DiffArgsOptions {
+  cached?: boolean;
+  globalArgs?: string[];
+  pathspecs?: string[];
+}
+
+function diffArgs({ cached = false, globalArgs = [], pathspecs }: DiffArgsOptions = {}): string[] {
+  return withDiffRendering([
+    ...globalArgs,
+    'diff',
+    ...(cached ? ['--cached'] : []),
+    '--no-color',
+    '--no-ext-diff',
+    ...(pathspecs ? ['--', ...pathspecs] : []),
+  ]);
+}
+
+function listNulSeparated(args: string[], cwd: string): string[] {
+  return runGitSync(args, gitDiffOptions(cwd)).split('\0').filter(Boolean);
+}
+
 function gitDiffOptions(cwd: string, extraEnv?: NodeJS.ProcessEnv) {
   return {
     cwd,
@@ -234,14 +255,10 @@ export async function getStagedDiffWithSignal(
   signal?: AbortSignal,
 ): Promise<DiffResult> {
   try {
-    const { stdout } = await execFileAsync(
-      getGitExecutable(),
-      withDiffRendering(['diff', '--cached', '--no-color', '--no-ext-diff']),
-      {
-        ...stagedDiffOptions(cwd, indexFile),
-        signal,
-      },
-    );
+    const { stdout } = await execFileAsync(getGitExecutable(), diffArgs({ cached: true }), {
+      ...stagedDiffOptions(cwd, indexFile),
+      signal,
+    });
 
     return toDiffResult(stdout);
   } catch (err) {
@@ -288,12 +305,7 @@ export function hasCommits(): boolean {
 }
 
 export function getStagedDiff(cwd = process.cwd(), indexFile?: string): DiffResult {
-  return toDiffResult(
-    runGitSync(
-      withDiffRendering(['diff', '--cached', '--no-color', '--no-ext-diff']),
-      stagedDiffOptions(cwd, indexFile),
-    ),
-  );
+  return toDiffResult(runGitSync(diffArgs({ cached: true }), stagedDiffOptions(cwd, indexFile)));
 }
 
 function copyIndexToTempDir(cwd: string, prefix = 'commit-echo-index-'): { tempDir: string; indexFile: string } {
@@ -340,9 +352,7 @@ function resolveRepoTopLevel(cwd: string): string {
 }
 
 function getUntrackedDiff(repoRoot: string, cwd: string): string {
-  const untrackedEntries = runGitSync(['ls-files', '--others', '--exclude-standard', '-z'], gitDiffOptions(repoRoot))
-    .split('\0')
-    .filter(Boolean);
+  const untrackedEntries = listNulSeparated(['ls-files', '--others', '--exclude-standard', '-z'], repoRoot);
 
   const pathspecs: string[] = [];
   const unbornNestedFiles: UnbornNestedFile[] = [];
@@ -366,12 +376,7 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
       const options = gitDiffOptions(repoRoot, { GIT_INDEX_FILE: tempIndex });
       stageIntentToAddInTempIndex(repoRoot, pathspecs, options.env);
 
-      parts.push(
-        runGitSync(
-          withDiffRendering(['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--', ...pathspecs]),
-          options,
-        ),
-      );
+      parts.push(runGitSync(diffArgs({ globalArgs: ['--literal-pathspecs'], pathspecs }), options));
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
@@ -413,12 +418,7 @@ function listUnbornNestedFiles(repoRoot: string, nestedEntry: string): UnbornNes
   }
 
   const files: UnbornNestedFile[] = [];
-  const entries = runGitSync(
-    ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
-    gitDiffOptions(nestedRoot),
-  )
-    .split('\0')
-    .filter(Boolean);
+  const entries = listNulSeparated(['ls-files', '--cached', '--others', '--exclude-standard', '-z'], nestedRoot);
   for (const entry of entries) {
     if (entry.endsWith('/')) {
       files.push(...listUnbornNestedFiles(repoRoot, `${nestedEntry}${entry}`));
@@ -491,7 +491,7 @@ function joinDiffParts(parts: string[]): string {
 export function getUnstagedDiff(cwd = process.cwd()): DiffResult {
   const repoRoot = resolveRepoTopLevel(cwd);
   const untrackedAwareDiff = getUntrackedDiff(repoRoot, cwd);
-  const trackedDiff = runGitSync(withDiffRendering(['diff', '--no-color', '--no-ext-diff']), gitDiffOptions(repoRoot));
+  const trackedDiff = runGitSync(diffArgs(), gitDiffOptions(repoRoot));
   const parts = [trackedDiff, untrackedAwareDiff].filter((part) => part.trim().length > 0);
   const diff = joinDiffParts(parts);
   return {
