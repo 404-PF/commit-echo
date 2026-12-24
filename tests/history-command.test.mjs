@@ -1,30 +1,14 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { promisify } from 'node:util';
 import { assertFriendlyCommandError, assertJsonCommandError, writeInvalidConfig } from './cli-error-helpers.mjs';
 import { configDirFor } from './helpers/config-dir.mjs';
+import { runCli } from './helpers/cli.mjs';
 import { withTempHome } from './helpers/temp-home.mjs';
 
-const execFileAsync = promisify(execFile);
-
-function envFor(homeDir) {
-  return {
-    ...process.env,
-    APPDATA: join(homeDir, 'AppData', 'Roaming'),
-    FORCE_COLOR: '0',
-    HOME: homeDir,
-    NO_COLOR: '1',
-    XDG_CONFIG_HOME: join(homeDir, '.config'),
-  };
-}
-
-async function runHistory(homeDir, args = []) {
-  return execFileAsync(process.execPath, ['dist/index.js', '--no-color', 'history', ...args], {
-    env: envFor(homeDir),
-  });
+function runHistory(homeDir, args = []) {
+  return runCli(homeDir, ['history', ...args]);
 }
 
 function writeConfig(homeDir, overrides = {}) {
