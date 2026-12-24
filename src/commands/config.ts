@@ -45,8 +45,6 @@ export const CONFIG_SET_KEYS = [
 type ConfigSetKey = (typeof CONFIG_SET_KEYS)[number];
 type ConfigSetValueMap = Pick<Config, ConfigSetKey>;
 
-const NUMERIC_CONFIG_KEYS = new Set<ConfigSetKey>(['historySize', 'maxDiffSize']);
-
 const CUSTOM_BASE_URL_REQUIRED_MESSAGE =
   'Custom provider requires a configured baseUrl (run `config set baseUrl <url>` or set COMMIT_ECHO_BASE_URL).';
 
@@ -67,41 +65,43 @@ function resolveTemplatePathValue(rawValue: string): string {
   }
 }
 
-function parseConfigSetValue<K extends ConfigSetKey>(key: K, rawValue: string): ConfigSetValueMap[K] {
-  if (key === 'provider') {
-    assertKnownProvider(rawValue);
-    return rawValue as ConfigSetValueMap[K];
-  }
+function emptyAsUnset<T>(parse: (rawValue: string) => T): (rawValue: string) => T | undefined {
+  return (rawValue) => (rawValue ? parse(rawValue) : undefined);
+}
 
-  if (key === 'baseUrl') {
-    if (!rawValue) {
-      return undefined as ConfigSetValueMap[K];
+function positiveIntegerParser(key: ConfigSetKey): (rawValue: string) => number {
+  return (rawValue) => {
+    const value = parsePositiveInteger(Number(rawValue));
+    if (value === undefined) {
+      throw new Error(`${key} must be a positive integer.`);
     }
+    return value;
+  };
+}
 
+const CONFIG_SET_PARSERS: { [K in ConfigSetKey]: (rawValue: string) => ConfigSetValueMap[K] } = {
+  provider: (rawValue) => {
+    assertKnownProvider(rawValue);
+    return rawValue as ConfigSetValueMap['provider'];
+  },
+  model: (rawValue) => rawValue as ConfigSetValueMap['model'],
+  baseUrl: emptyAsUnset((rawValue) => {
     const baseUrlError = getBaseUrlError(rawValue);
     if (baseUrlError) {
       throw new Error(baseUrlError);
     }
-    return trimTrailingSlashes(new URL(rawValue).toString()) as ConfigSetValueMap[K];
-  }
+    return trimTrailingSlashes(new URL(rawValue).toString());
+  }),
+  apiKey: (rawValue) => rawValue as ConfigSetValueMap['apiKey'],
+  historySize: positiveIntegerParser('historySize') as (rawValue: string) => ConfigSetValueMap['historySize'],
+  maxDiffSize: positiveIntegerParser('maxDiffSize') as (rawValue: string) => ConfigSetValueMap['maxDiffSize'],
+  systemPromptTemplate: (rawValue) => rawValue as ConfigSetValueMap['systemPromptTemplate'],
+  userPromptTemplate: (rawValue) => rawValue as ConfigSetValueMap['userPromptTemplate'],
+  templatePath: emptyAsUnset(resolveTemplatePathValue) as (rawValue: string) => ConfigSetValueMap['templatePath'],
+};
 
-  if (key === 'templatePath') {
-    if (!rawValue) {
-      return undefined as ConfigSetValueMap[K];
-    }
-    return resolveTemplatePathValue(rawValue) as ConfigSetValueMap[K];
-  }
-
-  if (!NUMERIC_CONFIG_KEYS.has(key)) {
-    return rawValue as ConfigSetValueMap[K];
-  }
-
-  const value = parsePositiveInteger(Number(rawValue));
-  if (value === undefined) {
-    throw new Error(`${key} must be a positive integer.`);
-  }
-
-  return value as ConfigSetValueMap[K];
+function parseConfigSetValue<K extends ConfigSetKey>(key: K, rawValue: string): ConfigSetValueMap[K] {
+  return CONFIG_SET_PARSERS[key](rawValue);
 }
 
 function updateConfigField<K extends ConfigSetKey>(config: Config, key: K, value: ConfigSetValueMap[K]): Config {
