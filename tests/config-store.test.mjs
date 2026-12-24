@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile, stat, chmod } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile, stat, chmod } from 'node:fs/promises';
 import { tmpdir, platform } from 'node:os';
 import { dirname } from 'node:path';
 import test from 'node:test';
@@ -679,6 +679,21 @@ if (!isWindows) {
       const dirMode = dirStat.mode & 0o777;
 
       assert.equal(dirMode, 0o700, `Expected 0o700 but got 0o${dirMode.toString(8)}`);
+    });
+  });
+
+  test('saveConfig removes its temp file when the write fails', async () => {
+    await withTempConfig(async () => {
+      await mkdir(getConfigDir(), { recursive: true, mode: 0o700 });
+      const tmpPath = `${getConfigPath()}.${process.pid}.tmp`;
+      // A read-only leftover at the temp path makes writeFile fail after the path exists.
+      await writeFile(tmpPath, '', 'utf-8');
+      await chmod(tmpPath, 0o400);
+
+      await assert.rejects(saveConfig({ provider: 'openai', model: 'gpt-4.1', historySize: 50, maxDiffSize: 4000 }));
+
+      const leftovers = (await readdir(getConfigDir())).filter((name) => name.endsWith('.tmp'));
+      assert.deepEqual(leftovers, []);
     });
   });
 
