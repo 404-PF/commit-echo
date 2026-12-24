@@ -95,7 +95,6 @@ When opening an issue, use the closest template from `.github/ISSUE_TEMPLATE/`:
    - `baseUrl`: API base URL
    - `apiKeyEnv`: Environment variable name for the API key (e.g., `MY_PROVIDER_API_KEY`)
    - `website`: Provider website URL
-   - `docsUrl`: Provider documentation URL
    - `needsApiKey`: `true` if an API key is required, `false` for local providers like Ollama
 3. Add any needed configuration keys in `src/config/`.
 
