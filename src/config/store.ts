@@ -330,9 +330,8 @@ export async function saveConfig(config: Config): Promise<void> {
   // 0644 config.json from an older release) would briefly expose the new API
   // key before the later chmod, so the secret is never written in place.
   const tmpPath = `${configPath}.${process.pid}.tmp`;
-  await writeFile(tmpPath, content, { encoding: 'utf-8', mode: 0o600 });
-
   try {
+    await writeFile(tmpPath, content, { encoding: 'utf-8', mode: 0o600 });
     try {
       await rename(tmpPath, configPath);
     } catch (error) {

@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile, stat, chmod } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile, stat, chmod } from 'node:fs/promises';
 import { tmpdir, platform } from 'node:os';
 import { dirname } from 'node:path';
 import test from 'node:test';
 
-import { getConfigPath, getConfigDir, getHistoryPath, loadConfig, saveConfig, invalidateConfigCache } from '../dist/config/store.js';
+import {
+  getConfigPath,
+  getConfigDir,
+  getHistoryPath,
+  loadConfig,
+  saveConfig,
+  invalidateConfigCache,
+} from '../dist/config/store.js';
 
 const CONFIG_ENV_VARS = [
   'COMMIT_ECHO_PROVIDER',
@@ -216,129 +223,147 @@ test('loadConfig rejects non-string string config values', async () => {
 // --- Environment variable override tests ---
 
 test('env vars override config file values for string options', async () => {
-  await withTempConfig(async (configPath) => {
-    await writeConfig(configPath, {
-      provider: 'openai',
-      model: 'gpt-4.1',
-      baseUrl: 'https://api.openai.com',
-      apiKey: 'file-api-key',
-    });
+  await withTempConfig(
+    async (configPath) => {
+      await writeConfig(configPath, {
+        provider: 'openai',
+        model: 'gpt-4.1',
+        baseUrl: 'https://api.openai.com',
+        apiKey: 'file-api-key',
+      });
 
-    const config = await loadConfig();
+      const config = await loadConfig();
 
-    assert.equal(config.provider, 'anthropic');
-    assert.equal(config.model, 'claude-sonnet-4-20250514');
-    assert.equal(config.baseUrl, 'https://custom.api.com');
-    assert.equal(config.apiKey, 'env-api-key-123');
-  }, {
-    COMMIT_ECHO_PROVIDER: 'anthropic',
-    COMMIT_ECHO_MODEL: 'claude-sonnet-4-20250514',
-    COMMIT_ECHO_BASE_URL: 'https://custom.api.com',
-    COMMIT_ECHO_API_KEY: 'env-api-key-123',
-  });
+      assert.equal(config.provider, 'anthropic');
+      assert.equal(config.model, 'claude-sonnet-4-20250514');
+      assert.equal(config.baseUrl, 'https://custom.api.com');
+      assert.equal(config.apiKey, 'env-api-key-123');
+    },
+    {
+      COMMIT_ECHO_PROVIDER: 'anthropic',
+      COMMIT_ECHO_MODEL: 'claude-sonnet-4-20250514',
+      COMMIT_ECHO_BASE_URL: 'https://custom.api.com',
+      COMMIT_ECHO_API_KEY: 'env-api-key-123',
+    },
+  );
 });
 
 test('env vars override config file values for numeric options', async () => {
-  await withTempConfig(async (configPath) => {
-    await writeConfig(configPath, {
-      provider: 'openai',
-      model: 'gpt-4.1',
-      historySize: 12,
-      maxDiffSize: 8000,
-    });
+  await withTempConfig(
+    async (configPath) => {
+      await writeConfig(configPath, {
+        provider: 'openai',
+        model: 'gpt-4.1',
+        historySize: 12,
+        maxDiffSize: 8000,
+      });
 
-    const config = await loadConfig();
+      const config = await loadConfig();
 
-    assert.equal(config.historySize, 99);
-    assert.equal(config.maxDiffSize, 100000);
-  }, {
-    COMMIT_ECHO_HISTORY_SIZE: '99',
-    COMMIT_ECHO_MAX_DIFF_SIZE: '100000',
-  });
+      assert.equal(config.historySize, 99);
+      assert.equal(config.maxDiffSize, 100000);
+    },
+    {
+      COMMIT_ECHO_HISTORY_SIZE: '99',
+      COMMIT_ECHO_MAX_DIFF_SIZE: '100000',
+    },
+  );
 });
 
 test('COMMIT_ECHO_PROVIDER override does not carry over file apiKey, baseUrl, or model', async () => {
-  await withTempConfig(async (configPath) => {
-    await writeConfig(configPath, {
-      provider: 'openai',
-      model: 'gpt-4o',
-      baseUrl: 'https://gateway.example.com',
-      apiKey: 'sk-OPENAI-STORED',
-    });
+  await withTempConfig(
+    async (configPath) => {
+      await writeConfig(configPath, {
+        provider: 'openai',
+        model: 'gpt-4o',
+        baseUrl: 'https://gateway.example.com',
+        apiKey: 'sk-OPENAI-STORED',
+      });
 
-    const config = await loadConfig();
+      const config = await loadConfig();
 
-    assert.equal(config.provider, 'anthropic');
-    assert.equal(config.model, '');
-    assert.equal(config.baseUrl, undefined);
-    assert.equal(config.apiKey, undefined);
-  }, {
-    COMMIT_ECHO_PROVIDER: 'anthropic',
-    COMMIT_ECHO_MODEL: '',
-    COMMIT_ECHO_BASE_URL: '',
-    COMMIT_ECHO_API_KEY: '',
-  });
+      assert.equal(config.provider, 'anthropic');
+      assert.equal(config.model, '');
+      assert.equal(config.baseUrl, undefined);
+      assert.equal(config.apiKey, undefined);
+    },
+    {
+      COMMIT_ECHO_PROVIDER: 'anthropic',
+      COMMIT_ECHO_MODEL: '',
+      COMMIT_ECHO_BASE_URL: '',
+      COMMIT_ECHO_API_KEY: '',
+    },
+  );
 });
 
 test('COMMIT_ECHO_BASE_URL override does not send the file apiKey to a different endpoint', async () => {
-  await withTempConfig(async (configPath) => {
-    await writeConfig(configPath, {
-      provider: 'openai',
-      model: 'gpt-4o',
-      baseUrl: 'https://gateway.example.com',
-      apiKey: 'sk-OPENAI-STORED',
-    });
+  await withTempConfig(
+    async (configPath) => {
+      await writeConfig(configPath, {
+        provider: 'openai',
+        model: 'gpt-4o',
+        baseUrl: 'https://gateway.example.com',
+        apiKey: 'sk-OPENAI-STORED',
+      });
 
-    const config = await loadConfig();
+      const config = await loadConfig();
 
-    assert.equal(config.provider, 'openai');
-    assert.equal(config.baseUrl, 'https://other.example.com');
-    assert.equal(config.apiKey, undefined);
-  }, {
-    COMMIT_ECHO_PROVIDER: 'openai',
-    COMMIT_ECHO_BASE_URL: 'https://other.example.com',
-    COMMIT_ECHO_API_KEY: '',
-  });
+      assert.equal(config.provider, 'openai');
+      assert.equal(config.baseUrl, 'https://other.example.com');
+      assert.equal(config.apiKey, undefined);
+    },
+    {
+      COMMIT_ECHO_PROVIDER: 'openai',
+      COMMIT_ECHO_BASE_URL: 'https://other.example.com',
+      COMMIT_ECHO_API_KEY: '',
+    },
+  );
 });
 
 test('COMMIT_ECHO_BASE_URL equal to the effective stored endpoint keeps the file apiKey', async () => {
-  await withTempConfig(async (configPath) => {
-    await writeConfig(configPath, {
-      provider: 'openai',
-      model: 'gpt-4o',
-      apiKey: 'sk-OPENAI-STORED',
-    });
+  await withTempConfig(
+    async (configPath) => {
+      await writeConfig(configPath, {
+        provider: 'openai',
+        model: 'gpt-4o',
+        apiKey: 'sk-OPENAI-STORED',
+      });
 
-    const config = await loadConfig();
+      const config = await loadConfig();
 
-    assert.equal(config.apiKey, 'sk-OPENAI-STORED');
-  }, {
-    COMMIT_ECHO_PROVIDER: 'openai',
-    COMMIT_ECHO_BASE_URL: 'https://api.openai.com/v1/',
-    COMMIT_ECHO_API_KEY: '',
-  });
+      assert.equal(config.apiKey, 'sk-OPENAI-STORED');
+    },
+    {
+      COMMIT_ECHO_PROVIDER: 'openai',
+      COMMIT_ECHO_BASE_URL: 'https://api.openai.com/v1/',
+      COMMIT_ECHO_API_KEY: '',
+    },
+  );
 });
 
 test('COMMIT_ECHO_PROVIDER override keeps env-provided model, baseUrl, and apiKey', async () => {
-  await withTempConfig(async (configPath) => {
-    await writeConfig(configPath, {
-      provider: 'openai',
-      model: 'gpt-4o',
-      baseUrl: 'https://gateway.example.com',
-      apiKey: 'sk-OPENAI-STORED',
-    });
+  await withTempConfig(
+    async (configPath) => {
+      await writeConfig(configPath, {
+        provider: 'openai',
+        model: 'gpt-4o',
+        baseUrl: 'https://gateway.example.com',
+        apiKey: 'sk-OPENAI-STORED',
+      });
 
-    const config = await loadConfig();
+      const config = await loadConfig();
 
-    assert.equal(config.model, 'claude-sonnet-4-20250514');
-    assert.equal(config.baseUrl, 'https://api.anthropic.com');
-    assert.equal(config.apiKey, 'sk-ENV');
-  }, {
-    COMMIT_ECHO_PROVIDER: 'anthropic',
-    COMMIT_ECHO_MODEL: 'claude-sonnet-4-20250514',
-    COMMIT_ECHO_BASE_URL: 'https://api.anthropic.com',
-    COMMIT_ECHO_API_KEY: 'sk-ENV',
-  });
+      assert.equal(config.model, 'claude-sonnet-4-20250514');
+      assert.equal(config.baseUrl, 'https://api.anthropic.com');
+      assert.equal(config.apiKey, 'sk-ENV');
+    },
+    {
+      COMMIT_ECHO_PROVIDER: 'anthropic',
+      COMMIT_ECHO_MODEL: 'claude-sonnet-4-20250514',
+      COMMIT_ECHO_BASE_URL: 'https://api.anthropic.com',
+      COMMIT_ECHO_API_KEY: 'sk-ENV',
+    },
+  );
 });
 
 test('env vars fall back to config file values when unset', async () => {
@@ -444,73 +469,85 @@ test('saveConfig invalidates the cache so subsequent loads read new values', asy
 });
 
 test('invalid COMMIT_ECHO_HISTORY_SIZE env var throws', async () => {
-  await withTempConfig(async (configPath) => {
-    await writeConfig(configPath, {
-      provider: 'openai',
-      model: 'gpt-4.1',
-    });
-
-    await assert.rejects(loadConfig(), (error) => {
-      assert.equal(error instanceof Error, true);
-      assert.match(error.message, /COMMIT_ECHO_HISTORY_SIZE/);
-      assert.match(error.message, /Expected a positive integer/);
-      return true;
-    });
-  }, {
-    COMMIT_ECHO_HISTORY_SIZE: 'abc',
-  });
-});
-
-test('invalid COMMIT_ECHO_MAX_DIFF_SIZE env var throws', async () => {
-  await withTempConfig(async (configPath) => {
-    await writeConfig(configPath, {
-      provider: 'openai',
-      model: 'gpt-4.1',
-    });
-
-    await assert.rejects(loadConfig(), (error) => {
-      assert.equal(error instanceof Error, true);
-      assert.match(error.message, /COMMIT_ECHO_MAX_DIFF_SIZE/);
-      assert.match(error.message, /Expected a positive integer/);
-      return true;
-    });
-  }, {
-    COMMIT_ECHO_MAX_DIFF_SIZE: '-5',
-  });
-});
-
-test('invalid COMMIT_ECHO_BASE_URL env var throws when it is plain http for a non-local host', async () => {
-  await withTempConfig(async (configPath) => {
-    await writeConfig(configPath, {
-      provider: 'openai',
-      model: 'gpt-4.1',
-    });
-
-    await assert.rejects(loadConfig(), (error) => {
-      assert.equal(error instanceof Error, true);
-      assert.match(error.message, /COMMIT_ECHO_BASE_URL/);
-      assert.match(error.message, /https:\/\//);
-      return true;
-    });
-  }, {
-    COMMIT_ECHO_BASE_URL: 'http://api.example.com/v1',
-  });
-});
-
-test('COMMIT_ECHO_BASE_URL allows plain http for loopback hosts', async () => {
-  for (const baseUrl of ['http://127.0.0.1:11434/v1', 'http://localhost:11434/v1', 'http://[::1]:11434/v1']) {
-    await withTempConfig(async (configPath) => {
+  await withTempConfig(
+    async (configPath) => {
       await writeConfig(configPath, {
         provider: 'openai',
         model: 'gpt-4.1',
       });
 
-      const config = await loadConfig();
+      await assert.rejects(loadConfig(), (error) => {
+        assert.equal(error instanceof Error, true);
+        assert.match(error.message, /COMMIT_ECHO_HISTORY_SIZE/);
+        assert.match(error.message, /Expected a positive integer/);
+        return true;
+      });
+    },
+    {
+      COMMIT_ECHO_HISTORY_SIZE: 'abc',
+    },
+  );
+});
 
-      assert.equal(config.baseUrl, baseUrl);
-    }, {
-      COMMIT_ECHO_BASE_URL: baseUrl,
-    });
+test('invalid COMMIT_ECHO_MAX_DIFF_SIZE env var throws', async () => {
+  await withTempConfig(
+    async (configPath) => {
+      await writeConfig(configPath, {
+        provider: 'openai',
+        model: 'gpt-4.1',
+      });
+
+      await assert.rejects(loadConfig(), (error) => {
+        assert.equal(error instanceof Error, true);
+        assert.match(error.message, /COMMIT_ECHO_MAX_DIFF_SIZE/);
+        assert.match(error.message, /Expected a positive integer/);
+        return true;
+      });
+    },
+    {
+      COMMIT_ECHO_MAX_DIFF_SIZE: '-5',
+    },
+  );
+});
+
+test('invalid COMMIT_ECHO_BASE_URL env var throws when it is plain http for a non-local host', async () => {
+  await withTempConfig(
+    async (configPath) => {
+      await writeConfig(configPath, {
+        provider: 'openai',
+        model: 'gpt-4.1',
+      });
+
+      await assert.rejects(loadConfig(), (error) => {
+        assert.equal(error instanceof Error, true);
+        assert.match(error.message, /COMMIT_ECHO_BASE_URL/);
+        assert.match(error.message, /https:\/\//);
+        return true;
+      });
+    },
+    {
+      COMMIT_ECHO_BASE_URL: 'http://api.example.com/v1',
+    },
+  );
+});
+
+test('COMMIT_ECHO_BASE_URL allows plain http for loopback hosts', async () => {
+  for (const baseUrl of ['http://127.0.0.1:11434/v1', 'http://localhost:11434/v1', 'http://[::1]:11434/v1']) {
+    await withTempConfig(
+      async (configPath) => {
+        await writeConfig(configPath, {
+          provider: 'openai',
+          model: 'gpt-4.1',
+        });
+
+        const config = await loadConfig();
+
+        assert.equal(config.baseUrl, baseUrl);
+      },
+      {
+        COMMIT_ECHO_BASE_URL: baseUrl,
+      },
+    );
   }
 });
 
@@ -532,20 +569,23 @@ test('config file baseUrl with plain http for a non-local host throws', async ()
 });
 
 test('env var zero for numeric option throws', async () => {
-  await withTempConfig(async (configPath) => {
-    await writeConfig(configPath, {
-      provider: 'openai',
-      model: 'gpt-4.1',
-    });
+  await withTempConfig(
+    async (configPath) => {
+      await writeConfig(configPath, {
+        provider: 'openai',
+        model: 'gpt-4.1',
+      });
 
-    await assert.rejects(loadConfig(), (error) => {
-      assert.equal(error instanceof Error, true);
-      assert.match(error.message, /COMMIT_ECHO_HISTORY_SIZE/);
-      return true;
-    });
-  }, {
-    COMMIT_ECHO_HISTORY_SIZE: '0',
-  });
+      await assert.rejects(loadConfig(), (error) => {
+        assert.equal(error instanceof Error, true);
+        assert.match(error.message, /COMMIT_ECHO_HISTORY_SIZE/);
+        return true;
+      });
+    },
+    {
+      COMMIT_ECHO_HISTORY_SIZE: '0',
+    },
+  );
 });
 
 // --- templatePath tests ---
@@ -579,49 +619,58 @@ test('loadConfig templatePath defaults to undefined', async () => {
 });
 
 test('COMMIT_ECHO_TEMPLATE_PATH env var overrides config file', async () => {
-  await withTempConfig(async () => {
-    await writeConfig(getConfigPath(), {
-      provider: 'openai',
-      model: 'gpt-4.1',
-      templatePath: '/from/config.md',
-    });
+  await withTempConfig(
+    async () => {
+      await writeConfig(getConfigPath(), {
+        provider: 'openai',
+        model: 'gpt-4.1',
+        templatePath: '/from/config.md',
+      });
 
-    const loaded = await loadConfig();
+      const loaded = await loadConfig();
 
-    assert.equal(loaded.templatePath, '/from/env.md');
-  }, {
-    COMMIT_ECHO_TEMPLATE_PATH: '/from/env.md',
-  });
+      assert.equal(loaded.templatePath, '/from/env.md');
+    },
+    {
+      COMMIT_ECHO_TEMPLATE_PATH: '/from/env.md',
+    },
+  );
 });
 
 test('COMMIT_ECHO_TEMPLATE_PATH env var trims whitespace', async () => {
-  await withTempConfig(async () => {
-    await writeConfig(getConfigPath(), {
-      provider: 'openai',
-      model: 'gpt-4.1',
-    });
+  await withTempConfig(
+    async () => {
+      await writeConfig(getConfigPath(), {
+        provider: 'openai',
+        model: 'gpt-4.1',
+      });
 
-    const loaded = await loadConfig();
+      const loaded = await loadConfig();
 
-    assert.equal(loaded.templatePath, '/trimmed/path.md');
-  }, {
-    COMMIT_ECHO_TEMPLATE_PATH: '  /trimmed/path.md  ',
-  });
+      assert.equal(loaded.templatePath, '/trimmed/path.md');
+    },
+    {
+      COMMIT_ECHO_TEMPLATE_PATH: '  /trimmed/path.md  ',
+    },
+  );
 });
 
 test('empty COMMIT_ECHO_TEMPLATE_PATH env var results in undefined', async () => {
-  await withTempConfig(async () => {
-    await writeConfig(getConfigPath(), {
-      provider: 'openai',
-      model: 'gpt-4.1',
-    });
+  await withTempConfig(
+    async () => {
+      await writeConfig(getConfigPath(), {
+        provider: 'openai',
+        model: 'gpt-4.1',
+      });
 
-    const loaded = await loadConfig();
+      const loaded = await loadConfig();
 
-    assert.equal(loaded.templatePath, undefined);
-  }, {
-    COMMIT_ECHO_TEMPLATE_PATH: '  ',
-  });
+      assert.equal(loaded.templatePath, undefined);
+    },
+    {
+      COMMIT_ECHO_TEMPLATE_PATH: '  ',
+    },
+  );
 });
 
 // --- saveConfig permission tests (Unix only) ---
@@ -681,6 +730,25 @@ if (!isWindows) {
       assert.equal(dirMode, 0o700, `Expected 0o700 but got 0o${dirMode.toString(8)}`);
     });
   });
+
+  test(
+    'saveConfig removes its temp file when the write fails',
+    { skip: process.getuid?.() === 0 && 'root bypasses file-mode write checks' },
+    async () => {
+      await withTempConfig(async () => {
+        await mkdir(getConfigDir(), { recursive: true, mode: 0o700 });
+        const tmpPath = `${getConfigPath()}.${process.pid}.tmp`;
+        // A read-only leftover at the temp path makes writeFile fail after the path exists.
+        await writeFile(tmpPath, '', 'utf-8');
+        await chmod(tmpPath, 0o400);
+
+        await assert.rejects(saveConfig({ provider: 'openai', model: 'gpt-4.1', historySize: 50, maxDiffSize: 4000 }));
+
+        const leftovers = (await readdir(getConfigDir())).filter((name) => name.endsWith('.tmp'));
+        assert.deepEqual(leftovers, []);
+      });
+    },
+  );
 
   test('loadConfig migrates permissions on pre-existing lax config', async () => {
     await withTempConfig(async () => {
