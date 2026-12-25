@@ -224,13 +224,15 @@ export async function postProviderChatRequest(options: {
   return { response, controller };
 }
 
-async function readResponseTextWithTimeout(
+type ChunkResult = { chunk: Uint8Array; stop: boolean };
+type ChunkConsumer = (value: Uint8Array, bytesRead: number) => ChunkResult;
+
+async function readBodyTextWithTimeout(
   response: Response,
   controller: AbortController,
   label: string,
-  timeoutMs = DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-  maxBytes = Infinity,
-  throwOnLimit = false,
+  timeoutMs: number,
+  consume: ChunkConsumer,
 ): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) {
@@ -254,14 +256,10 @@ async function readResponseTextWithTimeout(
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
-        if (throwOnLimit && bytesRead + value.byteLength > maxBytes) {
-          void reader.cancel().catch(() => undefined);
-          throw new Error(`${label} exceeded ${maxBytes} bytes`);
-        }
-        const chunk = value.subarray(0, Math.max(0, maxBytes - bytesRead));
+        const { chunk, stop } = consume(value, bytesRead);
         bytesRead += chunk.byteLength;
         text += decoder.decode(chunk, { stream: true });
-        if (!throwOnLimit && bytesRead >= maxBytes) {
+        if (stop) {
           void reader.cancel().catch(() => undefined);
           break;
         }
@@ -278,6 +276,7 @@ async function readResponseTextWithTimeout(
     text += decoder.decode();
     return text;
   } catch (error) {
+    void reader.cancel().catch(() => undefined);
     if (timedOut) {
       throw timeoutError();
     }
@@ -288,19 +287,51 @@ async function readResponseTextWithTimeout(
   }
 }
 
+function readTruncatedText(
+  response: Response,
+  controller: AbortController,
+  label: string,
+  maxBytes: number,
+): Promise<string> {
+  return readBodyTextWithTimeout(
+    response,
+    controller,
+    label,
+    DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+    (value, bytesRead) => {
+      const chunk = value.subarray(0, Math.max(0, maxBytes - bytesRead));
+      return { chunk, stop: bytesRead + chunk.byteLength >= maxBytes };
+    },
+  );
+}
+
+function readRejectingText(
+  response: Response,
+  controller: AbortController,
+  label: string,
+  maxBytes: number,
+): Promise<string> {
+  return readBodyTextWithTimeout(
+    response,
+    controller,
+    label,
+    DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
+    (value, bytesRead) => {
+      if (bytesRead + value.byteLength > maxBytes) {
+        throw new Error(`${label} exceeded ${maxBytes} bytes`);
+      }
+      return { chunk: value, stop: false };
+    },
+  );
+}
+
 async function readErrorBodyWithTimeout(
   response: Response,
   controller: AbortController,
   label: string,
 ): Promise<string> {
   try {
-    return await readResponseTextWithTimeout(
-      response,
-      controller,
-      label,
-      DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-      MAX_ERROR_BODY_BYTES,
-    );
+    return await readTruncatedText(response, controller, label, MAX_ERROR_BODY_BYTES);
   } catch (error) {
     if (error instanceof ProviderResponseTimeoutError) {
       throw error;
@@ -333,13 +364,6 @@ export async function readResponseJsonWithTimeout<T>(
   controller: AbortController,
   label: string,
 ): Promise<T> {
-  const text = await readResponseTextWithTimeout(
-    response,
-    controller,
-    label,
-    DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-    MAX_SUCCESS_BODY_BYTES,
-    true,
-  );
+  const text = await readRejectingText(response, controller, label, MAX_SUCCESS_BODY_BYTES);
   return JSON.parse(text) as T;
 }
