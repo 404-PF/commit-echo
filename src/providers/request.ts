@@ -231,7 +231,6 @@ async function readBodyTextWithTimeout(
   response: Response,
   controller: AbortController,
   label: string,
-  timeoutMs: number,
   consume: ChunkConsumer,
 ): Promise<string> {
   const reader = response.body?.getReader();
@@ -240,12 +239,12 @@ async function readBodyTextWithTimeout(
   }
 
   let timedOut = false;
-  const timeoutError = () => new ProviderResponseTimeoutError(label, timeoutMs);
+  const timeoutError = () => new ProviderResponseTimeoutError(label, DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS);
   const timeout = setTimeout(() => {
     timedOut = true;
     controller.abort();
     void reader.cancel().catch(() => undefined);
-  }, timeoutMs);
+  }, DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS);
 
   try {
     const decoder = new TextDecoder();
@@ -293,16 +292,10 @@ function readTruncatedText(
   label: string,
   maxBytes: number,
 ): Promise<string> {
-  return readBodyTextWithTimeout(
-    response,
-    controller,
-    label,
-    DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-    (value, bytesRead) => {
-      const chunk = value.subarray(0, Math.max(0, maxBytes - bytesRead));
-      return { chunk, stop: bytesRead + chunk.byteLength >= maxBytes };
-    },
-  );
+  return readBodyTextWithTimeout(response, controller, label, (value, bytesRead) => {
+    const chunk = value.subarray(0, Math.max(0, maxBytes - bytesRead));
+    return { chunk, stop: bytesRead + chunk.byteLength >= maxBytes };
+  });
 }
 
 function readRejectingText(
@@ -311,18 +304,12 @@ function readRejectingText(
   label: string,
   maxBytes: number,
 ): Promise<string> {
-  return readBodyTextWithTimeout(
-    response,
-    controller,
-    label,
-    DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
-    (value, bytesRead) => {
-      if (bytesRead + value.byteLength > maxBytes) {
-        throw new Error(`${label} exceeded ${maxBytes} bytes`);
-      }
-      return { chunk: value, stop: false };
-    },
-  );
+  return readBodyTextWithTimeout(response, controller, label, (value, bytesRead) => {
+    if (bytesRead + value.byteLength > maxBytes) {
+      throw new Error(`${label} exceeded ${maxBytes} bytes`);
+    }
+    return { chunk: value, stop: false };
+  });
 }
 
 async function readErrorBodyWithTimeout(
