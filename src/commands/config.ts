@@ -188,15 +188,36 @@ function formatProvider(config: Config): string {
   return getProviderInfo(config.provider)?.name ?? config.provider;
 }
 
-/** Build the script-friendly payload used by `commit-echo config --json`. */
-function getConfigJsonOutput(config: Config): ConfigJsonOutput {
+type ConfigSummary = ConfigJsonOutput & {
+  providerLabel: string;
+  systemPromptStatus: 'custom' | 'default';
+  userPromptStatus: 'custom' | 'default';
+};
+
+/** Derives every displayed config value once so text and JSON output stay in sync. */
+function getConfigSummary(config: Config): ConfigSummary {
   return {
     provider: config.provider,
+    providerLabel: formatProvider(config),
     model: config.model || 'not configured',
     endpoint: resolveEndpoint(config),
     historySize: config.historySize,
     maxDiffSize: config.maxDiffSize,
     apiKey: maskApiKey(config.apiKey),
+    systemPromptStatus: config.systemPromptTemplate ? 'custom' : 'default',
+    userPromptStatus: config.userPromptTemplate ? 'custom' : 'default',
+  };
+}
+
+/** Build the script-friendly payload used by `commit-echo config --json`. */
+function getConfigJsonOutput(summary: ConfigSummary): ConfigJsonOutput {
+  return {
+    provider: summary.provider,
+    model: summary.model,
+    endpoint: summary.endpoint,
+    historySize: summary.historySize,
+    maxDiffSize: summary.maxDiffSize,
+    apiKey: summary.apiKey,
   };
 }
 
@@ -227,24 +248,25 @@ export async function configCommand(options: ConfigCommandOptions = {}): Promise
   }
 
   const config = await loadConfig();
+  const summary = getConfigSummary(config);
 
   if (options.json) {
-    console.log(JSON.stringify(getConfigJsonOutput(config), null, 2));
+    console.log(JSON.stringify(getConfigJsonOutput(summary), null, 2));
     return;
   }
 
   intro(pc.bold(pc.cyan('commit-echo config')));
 
   console.log(pc.bold('\nCurrent Configuration\n'));
-  console.log(`  Provider: ${pc.cyan(formatProvider(config))}`);
-  console.log(`  Model: ${pc.cyan(config.model || 'not configured')}`);
-  console.log(`  Endpoint: ${pc.dim(resolveEndpoint(config))}`);
-  console.log(`  History size: ${pc.bold(String(config.historySize))}`);
-  console.log(`  Max diff size: ${pc.bold(String(config.maxDiffSize))}`);
+  console.log(`  Provider: ${pc.cyan(summary.providerLabel)}`);
+  console.log(`  Model: ${pc.cyan(summary.model)}`);
+  console.log(`  Endpoint: ${pc.dim(summary.endpoint)}`);
+  console.log(`  History size: ${pc.bold(String(summary.historySize))}`);
+  console.log(`  Max diff size: ${pc.bold(String(summary.maxDiffSize))}`);
   console.log(
-    `  Prompt templates: system ${pc.dim(config.systemPromptTemplate ? 'custom' : 'default')}, user ${pc.dim(config.userPromptTemplate ? 'custom' : 'default')}`,
+    `  Prompt templates: system ${pc.dim(summary.systemPromptStatus)}, user ${pc.dim(summary.userPromptStatus)}`,
   );
-  console.log(`  API key: ${pc.dim(maskApiKey(config.apiKey))}`);
+  console.log(`  API key: ${pc.dim(summary.apiKey)}`);
   console.log();
 
   outro('Configuration loaded.');
