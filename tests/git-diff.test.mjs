@@ -540,7 +540,8 @@ test('commit succeeds when a pre-commit hook writes more than 1 MB', () => {
     const hooksDir = join(repoDir, '.git', 'hooks');
     git(['config', 'core.hooksPath', hooksDir], repoDir);
     const hookBody = 'require("fs").writeFileSync(".git/hook-ran", ""); process.stdout.write("x".repeat(2097152));';
-    writeFileSync(join(hooksDir, 'pre-commit'), `#!/bin/sh\nexec '${process.execPath}' -e '${hookBody}'\n`, {
+    const quotedExecPath = `'${process.execPath.replace(/'/g, `'\\''`)}'`;
+    writeFileSync(join(hooksDir, 'pre-commit'), `#!/bin/sh\nexec ${quotedExecPath} -e '${hookBody}'\n`, {
       encoding: 'utf-8',
       mode: 0o755,
     });
