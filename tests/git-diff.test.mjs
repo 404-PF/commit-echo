@@ -531,6 +531,29 @@ test('commit parses detached HEAD commit output', () => {
   }
 });
 
+test('commit succeeds when a pre-commit hook writes more than 1 MB', () => {
+  const repoDir = initRepo();
+
+  try {
+    writeFileSync(join(repoDir, 'file.txt'), 'hello\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
+    writeFileSync(
+      join(repoDir, '.git', 'hooks', 'pre-commit'),
+      '#!/bin/sh\nhead -c 2097152 /dev/zero | tr "\\0" "x"\n',
+      { encoding: 'utf-8', mode: 0o755 },
+    );
+
+    withCwd(repoDir, () => {
+      const result = commit('test: chatty hook');
+
+      assert.match(result.hash, /^[a-f0-9]{7,}$/);
+      assert.equal(result.summary, 'test: chatty hook');
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test('commit passes the message to git through stdin', () => {
   const distModule = new URL('../dist/git/diff.js', import.meta.url).href;
   const script = [
