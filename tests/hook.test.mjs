@@ -22,8 +22,7 @@ import { isAbsolute, join } from 'node:path';
 import { git } from './helpers/git.mjs';
 import {
   buildHookCommitMessage,
-  buildPostCommitHookScript,
-  buildPrepareCommitMsgHookScript,
+  buildHookScript,
   getStagedDiffForPrepareHook,
   installCommitHooks,
   uninstallCommitHooks,
@@ -107,10 +106,11 @@ test('buildHookCommitMessage preserves template whitespace exactly', () => {
 });
 
 test(
-  'buildPrepareCommitMsgHookScript chains backup hook with the captured CLI and PATH fallback',
+  'buildHookScript chains backup hook with the captured CLI and PATH fallback',
   { skip: process.platform !== 'win32' },
   () => {
-    const script = buildPrepareCommitMsgHookScript(
+    const script = buildHookScript(
+      'prepare-commit-msg',
       'c:\\tools\\commit-echo\\dist\\index.js',
       'c:\\repo\\.git\\hooks\\prepare-commit-msg.commit-echo.bak',
     );
@@ -132,8 +132,9 @@ test(
   },
 );
 
-test('buildPostCommitHookScript invokes the post-commit entry point', { skip: process.platform !== 'win32' }, () => {
-  const script = buildPostCommitHookScript(
+test('buildHookScript invokes the post-commit entry point', { skip: process.platform !== 'win32' }, () => {
+  const script = buildHookScript(
+    'post-commit',
     'c:\\tools\\commit-echo\\dist\\index.js',
     'c:\\repo\\.git\\hooks\\post-commit.commit-echo.bak',
   );
@@ -145,8 +146,8 @@ test('buildPostCommitHookScript invokes the post-commit entry point', { skip: pr
   );
 });
 
-test('buildPrepareCommitMsgHookScript safely quotes paths containing shell metacharacters', () => {
-  const script = buildPrepareCommitMsgHookScript("/tmp/commit-echo/it's/$(bad)/index.js");
+test('buildHookScript safely quotes paths containing shell metacharacters', () => {
+  const script = buildHookScript('prepare-commit-msg', "/tmp/commit-echo/it's/$(bad)/index.js");
 
   assert.match(
     script,
@@ -155,10 +156,10 @@ test('buildPrepareCommitMsgHookScript safely quotes paths containing shell metac
 });
 
 test(
-  'buildPrepareCommitMsgHookScript preserves backslashes in POSIX paths',
+  'buildHookScript preserves backslashes in POSIX paths',
   { skip: process.platform === 'win32' },
   () => {
-    const script = buildPrepareCommitMsgHookScript('/home/u/my\\tools/commit-echo/dist/index.js');
+    const script = buildHookScript('prepare-commit-msg', '/home/u/my\\tools/commit-echo/dist/index.js');
 
     assert.ok(script.includes("if [ -f '/home/u/my\\tools/commit-echo/dist/index.js' ]"));
     assert.ok(!script.includes('my/tools'));
@@ -184,7 +185,7 @@ test(
     writeFileSync(
       hookPath,
       `#!/bin/sh
-${buildPrepareCommitMsgHookScript(cliPath)}
+${buildHookScript('prepare-commit-msg', cliPath)}
 `,
       'utf-8',
     );

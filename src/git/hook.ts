@@ -213,7 +213,7 @@ function buildHookRunner(hookName: string, quotedCliPath: string): string {
   return `if [ -f ${quotedCliPath} ]; then if [ -x ${quotedNodePath} ]; then ${quotedNodePath} ${quotedCliPath} hook ${quotedHookName} "$@"; elif command -v node >/dev/null 2>&1; then node ${quotedCliPath} hook ${quotedHookName} "$@"; elif ${commitEchoRun}; fi; elif ${commitEchoRun}; fi`;
 }
 
-function buildHookScript(hookName: string, cliPath: string, backupPath?: string): string {
+export function buildHookScript(hookName: string, cliPath: string, backupPath?: string): string {
   const quotedCliPath = shellQuote(cliPath);
   const quotedBackupPath = backupPath ? shellQuote(backupPath) : '';
 
@@ -226,14 +226,6 @@ function buildHookScript(hookName: string, cliPath: string, backupPath?: string)
   ]
     .filter((line) => line.length > 0)
     .join('\n');
-}
-
-export function buildPrepareCommitMsgHookScript(cliPath: string, backupPath?: string): string {
-  return buildHookScript(PREPARE_COMMIT_MSG_HOOK_NAME, cliPath, backupPath);
-}
-
-export function buildPostCommitHookScript(cliPath: string, backupPath?: string): string {
-  return buildHookScript(POST_COMMIT_HOOK_NAME, cliPath, backupPath);
 }
 
 async function stageCopyOfPath(
