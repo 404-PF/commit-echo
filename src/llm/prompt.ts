@@ -427,15 +427,19 @@ export function parseSuggestions(rawContent: string, count: number = 3): { messa
   let current: { message: string; bodyLines: string[] } | null = null;
   let listStyle: 'numbered' | 'bullet' | null = null;
   let bulletIndent: string | null = null;
+  const lastNumberedIndex = lines.reduce((last, l, i) => (/^\d+[.)]\s+.*\S/.test(l) ? i : last), -1);
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     // Keep numberedMatch and top-level bulletMatch as suggestions while using listStyle/bulletIndent to leave nested bullets in the current body.
     const numberedMatch = line.match(/^\d+[.)]\s+(.*\S.*)/);
     const bulletMatch = line.match(/^(\s*)[-*]\s+(.*\S.*)/);
+    // Bullets followed by a later numbered item are part of a numbered suggestion's body.
+    const bulletsArePromotable = listStyle !== 'numbered' || index > lastNumberedIndex;
     const isTopLevelBullet =
       bulletMatch &&
-      (bulletMatch[1] === '' ||
-        (listStyle !== 'numbered' && (bulletIndent == null || bulletMatch[1] === bulletIndent)));
+      (bulletMatch[1] === ''
+        ? bulletsArePromotable
+        : listStyle !== 'numbered' && (bulletIndent == null || bulletMatch[1] === bulletIndent));
     const listItemText = numberedMatch?.[1] ?? (isTopLevelBullet ? bulletMatch?.[2] : undefined);
 
     if (listItemText) {
