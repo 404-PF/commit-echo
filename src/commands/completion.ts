@@ -417,6 +417,19 @@ function __commit_echo_subcommands
 ${subcommandList}
 end
 
+function __commit_echo_positionals
+  set -l found_subcmd 0
+  for token in $argv
+    if test $found_subcmd -eq 0
+      if not string match -q -- '-*' $token
+        set found_subcmd 1
+      end
+    else if not string match -q -- '-*' $token
+      printf "%s\\n" $token
+    end
+  end
+end
+
 function __commit_echo_completions
   set -l cmd (commandline -opc)
   set -l argc (count $cmd)
@@ -469,19 +482,7 @@ ${globalFishOpts}
     __commit_echo_complete_options $subcmd
   end
   if test "$subcmd" = "config"
-    set -l config_args
-    set -l found_subcmd 0
-    for token in $cmd[2..-1]
-      if test $found_subcmd -eq 0
-        if not string match -q -- '-*' $token
-          set found_subcmd 1
-        end
-      else
-        if not string match -q -- '-*' $token
-          set -a config_args $token
-        end
-      end
-    end
+    set -l config_args (__commit_echo_positionals $cmd[2..-1])
     if test (count $config_args) -eq 0
       printf "%s\\n" set
     else if test (count $config_args) -eq 1; and test "$config_args[1]" = "set"
@@ -489,21 +490,8 @@ ${globalFishOpts}
     end
   end
   if test "$subcmd" = "batch"
-    set -l has_positional 0
-    set -l found_subcmd 0
-    for token in $cmd[2..-1]
-      if test $found_subcmd -eq 0
-        if not string match -q -- '-*' $token
-          set found_subcmd 1
-        end
-      else
-        if not string match -q -- '-*' $token
-          set has_positional 1
-          break
-        end
-      end
-    end
-    if test $has_positional -eq 0
+    set -l batch_args (__commit_echo_positionals $cmd[2..-1])
+    if test (count $batch_args) -eq 0
       __fish_complete_directories
     end
   end

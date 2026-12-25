@@ -279,6 +279,15 @@ test('completion fish script suggests global options when typing flags before su
   assert.match(stdout, /if test -z "\$subcmd"[\s\S]*if string match -q -- '-\*' \$token/);
 });
 
+test('completion fish script shares a positional-token helper across config and batch', async () => {
+  const { stdout } = await runCompletion(['fish']);
+  assert.match(stdout, /function __commit_echo_positionals/);
+  assert.match(stdout, /set -l config_args \(__commit_echo_positionals \$cmd\[2\.\.-1\]\)/);
+  assert.match(stdout, /set -l batch_args \(__commit_echo_positionals \$cmd\[2\.\.-1\]\)/);
+  assert.match(stdout, /if test "\$subcmd" = "config"/);
+  assert.match(stdout, /if test "\$subcmd" = "batch"/);
+});
+
 test('completion error path does not emit ANSI when --no-color is set', async () => {
   const ansiPattern = /\u001b\[[0-9;]*m/;
   try {
