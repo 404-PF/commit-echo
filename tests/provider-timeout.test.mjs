@@ -289,6 +289,15 @@ test('rejects oversized successful JSON response bodies', async () => {
   );
 });
 
+test('accepts successful JSON bodies of exactly the byte limit', async () => {
+  const { readResponseJsonWithTimeout } = await import('../dist/providers/request.js');
+  const limit = 10 * 1024 * 1024;
+  const json = JSON.stringify({ text: 'x'.repeat(limit - 11) });
+  assert.equal(new TextEncoder().encode(json).byteLength, limit);
+  const data = await readResponseJsonWithTimeout(new Response(json), new AbortController(), 'Provider response');
+  assert.equal(data.text.length, limit - 11);
+});
+
 test('rejects successful JSON bodies that continue past the byte limit exactly at the boundary', async () => {
   const { readResponseJsonWithTimeout } = await import('../dist/providers/request.js');
   const limit = 10 * 1024 * 1024;
