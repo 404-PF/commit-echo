@@ -186,6 +186,23 @@ test('keeps unindented bullets before later numbered items as body text', () => 
   ]);
 });
 
+test('keeps indented bullets under the final numbered item as body text', () => {
+  const input = `1. feat: add retry logic
+2. fix: correct layout
+   - Adjusts margins
+   - Fixes overflow
+3. chore: bump deps
+   - Updates lockfile`;
+
+  const result = parseSuggestions(input);
+
+  assert.deepEqual(result, [
+    { message: 'feat: add retry logic', body: undefined },
+    { message: 'fix: correct layout', body: 'Adjusts margins\nFixes overflow' },
+    { message: 'chore: bump deps', body: 'Updates lockfile' },
+  ]);
+});
+
 test('returns fewer than count if fewer items present', () => {
   const input = `- only one suggestion`;
   const result = parseSuggestions(input, 3);

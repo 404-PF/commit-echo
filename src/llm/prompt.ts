@@ -437,8 +437,9 @@ export function parseSuggestions(rawContent: string, count: number = 3): { messa
     const bulletsArePromotable = listStyle !== 'numbered' || index > lastNumberedIndex;
     const isTopLevelBullet =
       bulletMatch &&
-      bulletsArePromotable &&
-      (bulletMatch[1] === '' || bulletIndent == null || bulletMatch[1] === bulletIndent);
+      (bulletMatch[1] === ''
+        ? bulletsArePromotable
+        : listStyle !== 'numbered' && (bulletIndent == null || bulletMatch[1] === bulletIndent));
     const listItemText = numberedMatch?.[1] ?? (isTopLevelBullet ? bulletMatch?.[2] : undefined);
 
     if (listItemText) {
