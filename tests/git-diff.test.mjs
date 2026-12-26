@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
 import test from 'node:test';
 
@@ -526,6 +526,33 @@ test('commit parses detached HEAD commit output', () => {
         /\[(?:detached HEAD|\(HEAD detached at [^)]+\)) [a-f0-9]{7,}\] test: detached commit/,
       );
     });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test('commit succeeds when a pre-commit hook writes more than 1 MB', () => {
+  const repoDir = initRepo();
+
+  try {
+    writeFileSync(join(repoDir, 'file.txt'), 'hello\n', 'utf-8');
+    git(['add', 'file.txt'], repoDir);
+    const hooksDir = join(repoDir, '.git', 'hooks');
+    git(['config', 'core.hooksPath', hooksDir], repoDir);
+    const hookBody = 'require("fs").writeFileSync(".git/hook-ran", ""); process.stdout.write("x".repeat(2097152));';
+    const quotedExecPath = `'${process.execPath.replace(/'/g, `'\\''`)}'`;
+    writeFileSync(join(hooksDir, 'pre-commit'), `#!/bin/sh\nexec ${quotedExecPath} -e '${hookBody}'\n`, {
+      encoding: 'utf-8',
+      mode: 0o755,
+    });
+
+    withCwd(repoDir, () => {
+      const result = commit('test: chatty hook');
+
+      assert.match(result.hash, /^[a-f0-9]{7,}$/);
+      assert.equal(result.summary, 'test: chatty hook');
+    });
+    assert.equal(existsSync(join(repoDir, '.git', 'hook-ran')), true);
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }

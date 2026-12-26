@@ -523,6 +523,7 @@ export function commit(message: string, body?: string, cwd = process.cwd(), inde
     encoding: 'utf-8',
     env: getGitEnv(indexFile ? { GIT_INDEX_FILE: indexFile } : {}),
     input: fullMessage,
+    maxBuffer: GIT_DIFF_MAX_BUFFER,
     shell: false,
   });
   assertSpawnSucceeded(result, 'git commit');
