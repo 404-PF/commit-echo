@@ -1,5 +1,6 @@
 const ESC = 0x1b;
 const BEL = 0x07;
+const LF = 0x0a;
 const BACKSLASH = 0x5c;
 const C1_ST = 0x9c;
 const C1_OSC = 0x9d;
@@ -50,6 +51,7 @@ function scanString(text: string, j: number): ScanResult {
   while (j < text.length) {
     const code = text.charCodeAt(j);
     if (code === BEL || code === C1_ST) return j + 1;
+    if (code === LF) return j;
     if (code === ESC) {
       if (j + 1 >= text.length) return { at: j, intermediate: false };
       return text.charCodeAt(j + 1) === BACKSLASH ? j + 2 : j;
