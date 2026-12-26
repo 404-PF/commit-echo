@@ -67,6 +67,20 @@ interface BaseSuggestionOptions {
   cwd?: string;
 }
 
+function suggestionChatParams(config: Config, messages: ChatMessage[], apiKey: string) {
+  return {
+    model: config.model,
+    messages,
+    temperature: SUGGESTION_TEMPERATURE,
+    maxTokens: SUGGESTION_MAX_TOKENS,
+    apiKey,
+  };
+}
+
+function reportedTruncation(truncation: TruncationInfo): TruncationInfo | undefined {
+  return truncation.wasTruncated ? truncation : undefined;
+}
+
 export interface SuggestionOptions extends BaseSuggestionOptions {
   signal?: AbortSignal;
 }
@@ -130,11 +144,7 @@ export async function generateSuggestions(
   const { profile, truncation, messages, apiKey } = await prepareSuggestionRequest(config, diff, options);
 
   const result = await complete(config.provider, config.baseUrl, {
-    model: config.model,
-    messages,
-    temperature: SUGGESTION_TEMPERATURE,
-    maxTokens: SUGGESTION_MAX_TOKENS,
-    apiKey,
+    ...suggestionChatParams(config, messages, apiKey),
     signal: options.signal,
   });
 
@@ -148,7 +158,7 @@ export async function generateSuggestions(
     suggestions,
     profile,
     model: result.model,
-    truncation: truncation.wasTruncated ? truncation : undefined,
+    truncation: reportedTruncation(truncation),
   };
 }
 
@@ -169,19 +179,13 @@ export async function* generateSuggestionsStream(
 
   yield {
     kind: 'meta',
-    truncation: truncation.wasTruncated ? truncation : undefined,
+    truncation: reportedTruncation(truncation),
   };
 
   const stream = completeStream(
     config.provider,
     config.baseUrl,
-    {
-      model: config.model,
-      messages,
-      temperature: SUGGESTION_TEMPERATURE,
-      maxTokens: SUGGESTION_MAX_TOKENS,
-      apiKey,
-    },
+    suggestionChatParams(config, messages, apiKey),
     options.provider,
   );
 
