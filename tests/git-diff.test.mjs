@@ -759,3 +759,71 @@ test('getGitErrorDetail prefers trimmed stderr, then message, then fallback', ()
   assert.equal(getGitErrorDetail({ message: '' }, 'fb'), 'fb');
   assert.equal(getGitErrorDetail(undefined, 'fb'), 'fb');
 });
+
+test(
+  'oversized and failing diff reads report errors through the diff wrappers',
+  { skip: process.platform === 'win32' },
+  () => {
+    const repoDir = initRepo();
+    const stubDir = createTempDir();
+    const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf-8' }).trim();
+
+    try {
+      writeFileSync(
+        join(stubDir, 'git'),
+        [
+          '#!/bin/sh',
+          'case " $* " in *" diff "*)',
+          '  if [ "$STUB_MODE" = big ]; then yes "large diff line" | head -c 105000000; exit 0; fi',
+          '  if [ "$STUB_MODE" = fatal ]; then echo "fatal: boom" >&2; exit 128; fi;;',
+          'esac',
+          'exec "$REAL_GIT" "$@"',
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      );
+
+      const runChild = (mode, call) => {
+        const moduleUrl = new URL('../dist/git/diff.js', import.meta.url).href;
+        const script = `import * as diff from ${JSON.stringify(moduleUrl)};
+const call = ${JSON.stringify(call)};
+try {
+  const result = call === 'staged-async' ? await diff.getStagedDiffWithSignal(process.cwd())
+    : call === 'staged' ? diff.getStagedDiff() : diff.getUnstagedDiff();
+  console.log(JSON.stringify({ ok: true, length: result.diff.length }));
+} catch (err) {
+  console.log(JSON.stringify({ code: err.code ?? null, message: err.message }));
+}`;
+        const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+          cwd: repoDir,
+          encoding: 'utf-8',
+          env: {
+            ...process.env,
+            PATH: `${stubDir}${delimiter}${process.env.PATH}`,
+            REAL_GIT: realGit,
+            STUB_MODE: mode,
+          },
+        });
+        return JSON.parse(output.trim().split('\n').pop());
+      };
+
+      const staged = runChild('big', 'staged');
+      assert.match(staged.message, /^Staged diff is larger than 100 MB/);
+      assert.match(staged.message, /`git diff --cached --stat`/);
+
+      const unstaged = runChild('big', 'unstaged');
+      assert.match(unstaged.message, /^Unstaged diff is larger than 100 MB/);
+      assert.match(unstaged.message, /`git diff --stat`/);
+
+      const stagedAsync = runChild('big', 'staged-async');
+      assert.match(stagedAsync.message, /^Staged diff is larger than 100 MB/);
+
+      const unrelated = runChild('fatal', 'staged');
+      assert.match(unrelated.message, /fatal: boom/);
+      assert.doesNotMatch(unrelated.message, /larger than/);
+    } finally {
+      rmSync(repoDir, { recursive: true, force: true });
+      rmSync(stubDir, { recursive: true, force: true });
+    }
+  },
+);
