@@ -163,7 +163,16 @@ export function commitVerifiedStagedDiff(
       return { result, committedDiff };
     } catch (err) {
       if (newHead) {
-        rollbackHead(newHead, previousHead, repoPath, mergeState);
+        try {
+          rollbackHead(newHead, previousHead, repoPath, mergeState);
+        } catch (rollbackErr) {
+          const reset = previousHead
+            ? `git update-ref HEAD ${previousHead} ${newHead}`
+            : `git update-ref -d HEAD ${newHead}`;
+          throw new Error(
+            `${getErrorMessage(err, 'Unknown error')} Rollback also failed (${getErrorMessage(rollbackErr, 'Unknown error')}): the commit at ${newHead} may still be in HEAD. Reset it manually with: ${reset}`,
+          );
+        }
       }
       throw err;
     }
