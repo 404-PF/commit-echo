@@ -43,6 +43,19 @@ test('discards streamed reasoning once visible content starts', async () => {
   assert.equal(result.output, 'fix: real message');
 });
 
+test('keeps reasoning when content is only whitespace after sanitizing', async () => {
+  const writer = captureWriter();
+  const result = await consumeSuggestionStream(
+    events([
+      { kind: 'reasoning', text: 'feat: add thing' },
+      { kind: 'text', text: '\x1b]0 stray\n' },
+    ]),
+    writer,
+  );
+
+  assert.equal(result.output, 'feat: add thing');
+});
+
 test('flushes content tail and reports meta truncation', async () => {
   const truncation = { wasTruncated: true, originalLength: 10, keptLength: 5 };
   const writer = captureWriter();

@@ -278,9 +278,11 @@ function createSuggestionAccumulator(writer: StreamWriter) {
   };
   const appendContent = (text: string) => {
     if (!text) return;
-    hasVisibleContent = true;
-    reasoning = '';
     content += text;
+    if (text.trim() !== '') {
+      hasVisibleContent = true;
+      reasoning = '';
+    }
     writer.write(text);
   };
 
