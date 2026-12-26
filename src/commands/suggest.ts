@@ -23,6 +23,7 @@ import {
   isSameDiff,
   type CommitResult,
   type DiffResult,
+  type MergeState,
 } from '../git/diff.js';
 
 import { generateSuggestions, generateSuggestionsStream, type SuggestionStreamEvent } from '../llm/client.js';
@@ -125,6 +126,12 @@ export function verifyStagedDiff(analyzedDiff: string, currentDiff: DiffResult):
   return currentDiff.diff;
 }
 
+function describeMergeStateRestore(mergeState: MergeState): string {
+  if (mergeState.length === 0) return '';
+  const files = mergeState.map(({ path, content }) => `${path} = ${JSON.stringify(content)}`).join(', ');
+  return ` Then restore the merge metadata by writing these exact contents: ${files}.`;
+}
+
 /**
  * Commit the staged changes only if they still match the analyzed diff. Pre-commit hooks can
  * modify the index, so the committed content is re-verified and HEAD is rolled back on mismatch.
@@ -173,12 +180,13 @@ export function commitVerifiedStagedDiff(
           } catch {
             headReadable = false;
           }
+          const mergeRestore = describeMergeStateRestore(mergeState);
           const recovery =
-            headReadable && currentHead === previousHead
-              ? 'HEAD was already restored to the previous commit; restore the merge state manually.'
+            headReadable && previousHead !== undefined && currentHead === previousHead
+              ? `HEAD was already restored to the previous commit; restore the merge state manually.${mergeRestore}`
               : `the commit at ${newHead} may still be in HEAD. Reset it manually with: ${
                   previousHead ? `git update-ref HEAD ${previousHead} ${newHead}` : `git update-ref -d HEAD ${newHead}`
-                }`;
+                }.${mergeRestore}`;
           throw new Error(
             `${getErrorMessage(err, 'Unknown error')} Rollback also failed (${getErrorMessage(rollbackErr, 'Unknown error')}): ${recovery}`,
           );
