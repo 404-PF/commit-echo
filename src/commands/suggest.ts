@@ -4,7 +4,7 @@ import pc from 'picocolors';
 
 import type { Config, StreamingProvider, StyleProfile, Suggestion, TruncationInfo } from '../types.js';
 
-import { displaySuggestions, truncateLabel } from '../utils/format.js';
+import { buildSuggestionChoices, displaySuggestions, findSelectedSuggestion } from '../utils/format.js';
 import { parsePositiveInteger } from '../config/store.js';
 
 import {
@@ -581,21 +581,16 @@ async function selectAndFinish(
       return 'regenerate';
     }
 
-    const suggestionOptions = suggestions.map((s) => ({
-      value: s.index,
-      label: truncateLabel(s.message),
-    }));
-
     const selectedIndex = await prompts.select({
       message: 'Select a commit message:',
-      options: suggestionOptions,
+      options: buildSuggestionChoices(suggestions),
     });
 
     if (isCancel(selectedIndex)) {
       return cancelSuggestion();
     }
 
-    const selected = suggestions.find((s) => s.index === selectedIndex);
+    const selected = findSelectedSuggestion(suggestions, selectedIndex);
     if (!selected) {
       outro(pc.red('Invalid selection.'));
       return false;
