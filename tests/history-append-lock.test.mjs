@@ -268,6 +268,20 @@ test('appendEntry keeps the entry and succeeds when renewal fails but the lock i
   }
 });
 
+test('waitForLockOwner rejects with the lock path when the owner never gets written', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-lock-deadline-'));
+  const lockPath = join(home, 'history.jsonl.lock');
+
+  try {
+    t.mock.timers.enable({ apis: ['Date'] });
+    const pending = waitForLockOwner(lockPath);
+    t.mock.timers.tick(10_001);
+    await assert.rejects(pending, (error) => error.message.includes(lockPath));
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test('appendEntry rejects when a foreign write lands during the append', async (t) => {
   const originalHome = process.env.HOME;
   const originalAppData = process.env.APPDATA;
