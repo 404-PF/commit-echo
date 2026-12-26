@@ -8,7 +8,7 @@ import { buildProfile, recordCommitInHistory } from '../history/store.js';
 import { getGitErrorDetail, getStagedDiff, hasUnstagedChanges } from '../git/diff.js';
 import type { CommitResult } from '../git/diff.js';
 import { showVerboseInfo, commitVerifiedStagedDiff } from './suggest.js';
-import { displaySuggestions, truncateLabel } from '../utils/format.js';
+import { buildSuggestionChoices, displaySuggestions, findSelectedSuggestion, truncateLabel } from '../utils/format.js';
 import type { Config, StyleProfile, Suggestion, TruncationInfo } from '../types.js';
 import { getErrorMessage } from '../utils/errors.js';
 
@@ -116,14 +116,9 @@ async function promptForRepoCommit(repoName: string, suggestions: Suggestion[]):
     return { status: 'skipped', message: 'User skipped' };
   }
 
-  const suggestionOptions = suggestions.map((s) => ({
-    value: s.index,
-    label: truncateLabel(s.message),
-  }));
-
   const selectedIndex = await select({
     message: `Select message for ${repoName}:`,
-    options: suggestionOptions,
+    options: buildSuggestionChoices(suggestions),
   });
 
   if (isCancel(selectedIndex)) {
@@ -131,7 +126,7 @@ async function promptForRepoCommit(repoName: string, suggestions: Suggestion[]):
     return { status: 'skipped', message: 'Cancelled' };
   }
 
-  const selected = suggestions.find((s) => s.index === selectedIndex);
+  const selected = findSelectedSuggestion(suggestions, selectedIndex);
   if (!selected) {
     console.log(`    ${pc.red('✖ Invalid selection')}`);
     return { status: 'failed', message: 'Invalid selection' };
