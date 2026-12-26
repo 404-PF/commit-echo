@@ -149,7 +149,7 @@ export function commitVerifiedStagedDiff(
     const result = commit(message, body, repoPath, indexSnapshot.path);
     let newHead: string | undefined;
     try {
-      newHead = getHeadHash(repoPath);
+      newHead = getHeadHash(repoPath) || result.hash;
       if (!newHead) {
         throw new Error('Commit succeeded but HEAD could not be resolved.');
       }
