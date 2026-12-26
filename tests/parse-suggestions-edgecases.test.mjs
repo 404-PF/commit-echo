@@ -232,3 +232,24 @@ test('unterminated OSC split across stream chunks keeps later suggestions', asyn
   ].join('');
   assert.equal(out, '1. feat: add parser\n\n2. fix: handle null\n3. docs: update readme');
 });
+
+test('unterminated DCS introducer does not drop later suggestions', () => {
+  const input = '1. feat: add parser\n\x1bP0 stray\n2. fix: handle null\n3. docs: update readme';
+  const result = parseSuggestions(input);
+  assert.deepEqual(
+    result.map((s) => s.message),
+    ['feat: add parser', 'fix: handle null', 'docs: update readme'],
+  );
+});
+
+test('unterminated DCS split across stream chunks keeps later suggestions', async () => {
+  const { createModelOutputSanitizer } = await import('../dist/utils/sanitize.js');
+  const sanitizer = createModelOutputSanitizer();
+  const out = [
+    sanitizer.push('1. feat: add parser\n\x1bP'),
+    sanitizer.push('0 stray\n2. fix: handle null\n'),
+    sanitizer.push('3. docs: update readme'),
+    sanitizer.flush(),
+  ].join('');
+  assert.equal(out, '1. feat: add parser\n\n2. fix: handle null\n3. docs: update readme');
+});
