@@ -265,6 +265,9 @@ export async function getStagedDiffWithSignal(
     if (signal?.aborted) {
       throw abortErrorFor(signal, 'Git staged diff was cancelled');
     }
+    if (hasErrorCode(err, 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')) {
+      throw oversizedDiffError('Staged');
+    }
     throw err;
   }
 }
@@ -304,18 +307,29 @@ export function hasCommits(): boolean {
   }
 }
 
-function runDiffSync(args: string[], options: GitSyncOptions, kind: 'Staged' | 'Unstaged'): string {
+type DiffKind = 'Staged' | 'Unstaged';
+
+function oversizedDiffError(kind: DiffKind): Error {
+  const summaryCommand = kind === 'Staged' ? 'git diff --cached --stat' : 'git diff --stat';
+  return new Error(
+    `${kind} diff is larger than ${GIT_DIFF_MAX_BUFFER / (1024 * 1024)} MB and cannot be processed. ` +
+      `Stage or commit fewer changes, or review a summary with \`${summaryCommand}\` instead.`,
+  );
+}
+
+function translateOversizedDiffError<T>(kind: DiffKind, read: () => T): T {
   try {
-    return runGitSync(args, options);
+    return read();
   } catch (err) {
-    if (hasErrorCode(err, 'ENOBUFS')) {
-      throw new Error(
-        `${kind} diff is larger than ${GIT_DIFF_MAX_BUFFER / (1024 * 1024)} MB and cannot be processed. ` +
-          'Stage or commit fewer changes, or review a summary with `git diff --stat` instead.',
-      );
+    if (hasErrorCode(err, 'ENOBUFS') || hasErrorCode(err, 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')) {
+      throw oversizedDiffError(kind);
     }
     throw err;
   }
+}
+
+function runDiffSync(args: string[], options: GitSyncOptions, kind: DiffKind): string {
+  return translateOversizedDiffError(kind, () => runGitSync(args, options));
 }
 
 export function getStagedDiff(cwd = process.cwd(), indexFile?: string): DiffResult {
@@ -504,7 +518,7 @@ function joinDiffParts(parts: string[]): string {
 
 export function getUnstagedDiff(cwd = process.cwd()): DiffResult {
   const repoRoot = resolveRepoTopLevel(cwd);
-  const untrackedAwareDiff = getUntrackedDiff(repoRoot, cwd);
+  const untrackedAwareDiff = translateOversizedDiffError('Unstaged', () => getUntrackedDiff(repoRoot, cwd));
   const trackedDiff = runDiffSync(diffArgs(), gitDiffOptions(repoRoot), 'Unstaged');
   const parts = [trackedDiff, untrackedAwareDiff].filter((part) => part.trim().length > 0);
   const diff = joinDiffParts(parts);
