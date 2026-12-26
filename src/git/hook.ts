@@ -646,34 +646,28 @@ function createHookDeadline(timeoutMs: number): HookDeadline {
   const deadline = Date.now() + timeoutMs;
   let timeoutError: Error | undefined;
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  let timedOut = false;
 
-  const abortForTimeout = () => {
-    if (timedOut) {
-      return;
+  const abortForTimeout = (): Error => {
+    if (!timeoutError) {
+      timeoutError = new Error('timed out after ' + timeoutMs + 'ms; leaving commit message unchanged.');
+      controller.abort(timeoutError);
     }
-    timedOut = true;
-    timeoutError = new Error('timed out after ' + timeoutMs + 'ms; leaving commit message unchanged.');
-    controller.abort(timeoutError);
+    return timeoutError;
   };
 
   const ensureWithinDeadline = () => {
-    if (controller.signal.aborted) {
-      throw controller.signal.reason instanceof Error
-        ? controller.signal.reason
-        : (timeoutError ?? new Error('commit-echo hook request was cancelled'));
+    if (timeoutError) {
+      throw timeoutError;
     }
 
     if (Date.now() >= deadline) {
-      abortForTimeout();
-      throw timeoutError!;
+      throw abortForTimeout();
     }
   };
 
   const expired = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => {
-      abortForTimeout();
-      reject(timeoutError!);
+      reject(abortForTimeout());
     }, timeoutMs);
   });
 
@@ -681,7 +675,7 @@ function createHookDeadline(timeoutMs: number): HookDeadline {
     signal: controller.signal,
     ensureWithinDeadline,
     get timedOut() {
-      return timedOut;
+      return timeoutError !== undefined;
     },
     get timeoutError() {
       return timeoutError;
