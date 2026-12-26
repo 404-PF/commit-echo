@@ -101,14 +101,18 @@ type RepoPromptOutcome =
   | { status: 'skipped' | 'failed'; message: string };
 
 async function promptForRepoCommit(repoName: string, suggestions: Suggestion[]): Promise<RepoPromptOutcome> {
+  const cancelled = (): RepoPromptOutcome => {
+    console.log(`    ${pc.dim('– Cancelled, skipping')}`);
+    return { status: 'skipped', message: 'Cancelled' };
+  };
+
   const proceed = await confirm({
     message: `Commit changes in ${repoName}?`,
     initialValue: true,
   });
 
   if (isCancel(proceed)) {
-    console.log(`    ${pc.dim('– Cancelled, skipping')}`);
-    return { status: 'skipped', message: 'Cancelled' };
+    return cancelled();
   }
 
   if (!proceed) {
@@ -127,8 +131,7 @@ async function promptForRepoCommit(repoName: string, suggestions: Suggestion[]):
   });
 
   if (isCancel(selectedIndex)) {
-    console.log(`    ${pc.dim('– Cancelled, skipping')}`);
-    return { status: 'skipped', message: 'Cancelled' };
+    return cancelled();
   }
 
   const selected = suggestions.find((s) => s.index === selectedIndex);
@@ -143,8 +146,7 @@ async function promptForRepoCommit(repoName: string, suggestions: Suggestion[]):
     initialValue: selected.body ?? '',
   });
   if (isCancel(customBody)) {
-    console.log(`    ${pc.dim('– Cancelled, skipping')}`);
-    return { status: 'skipped', message: 'Cancelled' };
+    return cancelled();
   }
 
   return { status: 'selected', message: selected.message, body: resolveCustomBody(customBody) };
