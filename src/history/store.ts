@@ -338,26 +338,21 @@ export async function countEntries(): Promise<number> {
 
   const historyStream = createReadStream(historyPath, { encoding: 'utf-8' });
   let count = 0;
-  let pendingLine = '';
+  let pending = '';
 
   try {
     for await (const chunk of historyStream) {
-      let lineStart = 0;
-      let newlineIndex = chunk.indexOf('\n');
-      while (newlineIndex !== -1) {
-        pendingLine += chunk.slice(lineStart, newlineIndex);
-        if (parseHistoryLine(pendingLine)) count++;
-        pendingLine = '';
-        lineStart = newlineIndex + 1;
-        newlineIndex = chunk.indexOf('\n', lineStart);
+      const lines = (pending + chunk).split('\n');
+      pending = lines.pop()!;
+      for (const line of lines) {
+        if (parseHistoryLine(line)) count++;
       }
-      pendingLine += chunk.slice(lineStart);
     }
   } finally {
     historyStream.destroy();
   }
 
-  if (parseHistoryLine(pendingLine)) count++;
+  if (parseHistoryLine(pending)) count++;
 
   return count;
 }
