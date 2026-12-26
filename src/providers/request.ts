@@ -110,7 +110,6 @@ export async function fetchWithTimeout(
     signal: externalSignal,
     keepTimeoutThroughBody = true,
   } = options;
-  let timedOut = false;
   let timeoutError: ProviderResponseTimeoutError | undefined;
   const detachExternalSignal = externalSignal ? linkExternalSignal(controller, externalSignal) : () => {};
 
@@ -122,7 +121,6 @@ export async function fetchWithTimeout(
   };
 
   timeout = setTimeout(() => {
-    timedOut = true;
     timeoutError = new ProviderResponseTimeoutError(label, timeoutMs);
     controller.abort(timeoutError);
   }, timeoutMs);
@@ -151,7 +149,7 @@ export async function fetchWithTimeout(
       clearTimeout(timeout);
     }
 
-    const wrappedBody = wrapBodyWithTimeout(response.body, cleanup, () => (timedOut ? timeoutError : undefined));
+    const wrappedBody = wrapBodyWithTimeout(response.body, cleanup, () => timeoutError);
 
     return new Response(wrappedBody, {
       status: response.status,
@@ -160,7 +158,7 @@ export async function fetchWithTimeout(
     });
   } catch (error) {
     cleanup();
-    if (timedOut) {
+    if (timeoutError) {
       throw timeoutError;
     }
     throw error;
