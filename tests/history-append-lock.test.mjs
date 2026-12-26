@@ -24,7 +24,9 @@ async function fileHandlePrototype(dir) {
 
 // The lease heartbeat is scheduled only after the owner token is written.
 async function waitForLockOwner(lockPath) {
+  const deadline = Date.now() + 10_000;
   while ((await readFile(lockPath, 'utf-8').catch(() => '')).length === 0) {
+    if (Date.now() > deadline) throw new Error(`lock owner was not written: ${lockPath}`);
     await new Promise((resolve) => setImmediate(resolve));
   }
 }
