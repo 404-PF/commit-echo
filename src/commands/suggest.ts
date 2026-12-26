@@ -129,7 +129,7 @@ export function verifyStagedDiff(analyzedDiff: string, currentDiff: DiffResult):
 function describeMergeStateRestore(mergeState: MergeState): string {
   if (mergeState.length === 0) return '';
   const files = mergeState.map(({ path, content }) => `${path} = ${JSON.stringify(content)}`).join(', ');
-  return ` Then restore the merge metadata by writing these exact contents: ${files}.`;
+  return ` Then restore the merge metadata by writing each file's contents (JSON-encoded; decode before writing): ${files}.`;
 }
 
 /**
@@ -184,9 +184,9 @@ export function commitVerifiedStagedDiff(
           const recovery =
             headReadable && previousHead !== undefined && currentHead === previousHead
               ? `HEAD was already restored to the previous commit; restore the merge state manually.${mergeRestore}`
-              : `the commit at ${newHead} may still be in HEAD. Reset it manually with: ${
+              : `the commit at ${newHead} may still be in HEAD. Reset it manually with: \`${
                   previousHead ? `git update-ref HEAD ${previousHead} ${newHead}` : `git update-ref -d HEAD ${newHead}`
-                }.${mergeRestore}`;
+                }\`.${mergeRestore}`;
           throw new Error(
             `${getErrorMessage(err, 'Unknown error')} Rollback also failed (${getErrorMessage(rollbackErr, 'Unknown error')}): ${recovery}`,
           );
