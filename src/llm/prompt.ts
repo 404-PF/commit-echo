@@ -88,6 +88,16 @@ export function substituteTemplateVars(template: string, vars: TemplateVars): st
 
 const SEPARATOR = '---';
 
+/** Remove a leading `---\n` marker and trim the remainder. */
+function stripLeadingMarker(text: string): string {
+  return text.slice(SEPARATOR.length + 1).trim();
+}
+
+/** Remove a trailing `\n---` marker and trim the remainder. */
+function stripTrailingMarker(text: string): string {
+  return text.slice(0, -(SEPARATOR.length + 1)).trim();
+}
+
 /**
  * Strip stray `---` separator markers from a template part.
  * Used to keep separator markers out of the LLM input when a template side is
@@ -107,9 +117,9 @@ function stripSeparatorMarkers(part: string, preserveLeading = false): string {
     if (result === SEPARATOR) {
       result = '';
     } else if (!preserveLeading && result.startsWith(`${SEPARATOR}\n`)) {
-      result = result.slice(SEPARATOR.length + 1).trim();
+      result = stripLeadingMarker(result);
     } else {
-      result = result.slice(0, -(SEPARATOR.length + 1)).trim();
+      result = stripTrailingMarker(result);
     }
   }
   return result;
@@ -132,7 +142,7 @@ function parseTemplateContent(raw: string): { systemTemplate?: string; userTempl
   let body = content;
   let hadLeadingSeparator = false;
   if (body.startsWith(`${SEPARATOR}\n`)) {
-    body = body.slice(SEPARATOR.length + 1);
+    body = stripLeadingMarker(body);
     hadLeadingSeparator = true;
   }
 
@@ -150,7 +160,7 @@ function parseTemplateContent(raw: string): { systemTemplate?: string; userTempl
   // Trailing separator: "system\n---"
   if (body.endsWith(`\n${SEPARATOR}`)) {
     return {
-      systemTemplate: body.slice(0, -(SEPARATOR.length + 1)).trim() || undefined,
+      systemTemplate: stripTrailingMarker(body) || undefined,
       userTemplate: undefined,
     };
   }
