@@ -343,7 +343,7 @@ async function runBashCompletion(t, words, { cwd, shellOpts = '' } = {}) {
   const wordList = words.map((w) => `'${w.replaceAll("'", `'\\''`)}'`).join(' ');
   const driver = [
     shellOpts,
-    `source '${scriptPath}'`,
+    "source './completion.sh'",
     `COMP_WORDS=(${wordList})`,
     `COMP_CWORD=$((${words.length} - 1))`,
     '_commit_echo',
