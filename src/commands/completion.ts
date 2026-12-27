@@ -206,7 +206,7 @@ _commit_echo()
       positionals+=("\${COMP_WORDS[i]}")
     fi
   done
-  local subcmd="\${positionals[0]}"
+  local subcmd="\${positionals[0]-}"
 
   # Track whether a non-option arg already follows the subcommand
   local has_positional=0
