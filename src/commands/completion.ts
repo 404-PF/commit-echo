@@ -130,6 +130,11 @@ function allFlags(o: SubcommandOption): string[] {
   return o.short ? [o.flag, o.short] : [o.flag];
 }
 
+/** Space-separated long and short forms for a list of options. */
+function renderFlags(options: readonly SubcommandOption[]): string {
+  return options.map((o) => allFlags(o).join(' ')).join(' ');
+}
+
 /** Returns the flag forms for an option, short form first. */
 function valueOptionForms(o: SubcommandOption): string[] {
   return o.short ? [o.short, o.flag] : [o.flag];
@@ -165,14 +170,11 @@ function joinContinuationLines(lines: string[]): string {
 /** Generates a bash completion script using `complete -F` with per-subcommand option cases. */
 function generateBashScript(): string {
   const subcommandList = [...SUBCOMMAND_NAMES].join(' ');
-  const globalOpts = GLOBAL_OPTIONS.map((o) => allFlags(o).join(' ')).join(' ');
+  const globalOpts = renderFlags(GLOBAL_OPTIONS);
 
   // Per-subcommand option cases for `merged_opts` (long + short forms).
   const optionCases = SUBCOMMANDS.filter((s) => s.options.length > 0)
-    .map(
-      (s) =>
-        `      ${s.name})\n        merged_opts="\${merged_opts} ${s.options.map((o) => allFlags(o).join(' ')).join(' ')}"\n        ;;`,
-    )
+    .map((s) => `      ${s.name})\n        merged_opts="\${merged_opts} ${renderFlags(s.options)}"\n        ;;`)
     .join('\n');
 
   // Flags that consume a value; skip completion after one of these.
@@ -195,26 +197,21 @@ _commit_echo()
   # Global options
   local global_opts="${globalOpts}"
 
-  # Find the first non-option word as the subcommand
-  local subcmd=""
+  # Collect non-option words before the cursor: positionals[0] is the subcommand,
+  # and the rest are its positional arguments.
+  local positionals=()
   local i
   for ((i=1; i<COMP_CWORD; i++)); do
     if [[ "\${COMP_WORDS[i]}" != -* ]]; then
-      subcmd="\${COMP_WORDS[i]}"
-      break
+      positionals+=("\${COMP_WORDS[i]}")
     fi
   done
+  local subcmd="\${positionals[0]-}"
 
   # Track whether a non-option arg already follows the subcommand
   local has_positional=0
-  if [[ -n "\${subcmd}" ]]; then
-    local j
-    for ((j=i+1; j<COMP_CWORD; j++)); do
-      if [[ "\${COMP_WORDS[j]}" != -* ]]; then
-        has_positional=1
-        break
-      fi
-    done
+  if [[ \${#positionals[@]} -gt 1 ]]; then
+    has_positional=1
   fi
 
   # If the previous token is a flag that takes a value, don't complete.
@@ -256,13 +253,7 @@ ${optionCases}
       COMPREPLY=( $(compgen -W "${SHELL_NAMES_LIST}" -- "\${cur}") )
       ;;
     config)
-      local config_args=()
-      local k
-      for ((k=i+1; k<COMP_CWORD; k++)); do
-        if [[ "\${COMP_WORDS[k]}" != -* ]]; then
-          config_args+=("\${COMP_WORDS[k]}")
-        fi
-      done
+      local config_args=("\${positionals[@]:1}")
       if [[ \${#config_args[@]} -eq 0 ]]; then
         COMPREPLY=( $(compgen -W "set" -- "\${cur}") )
       elif [[ \${#config_args[@]} -eq 1 && "\${config_args[0]}" == "set" ]]; then

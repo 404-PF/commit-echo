@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { unlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -334,6 +334,62 @@ test('completion bash script is syntactically valid bash', async (t) => {
   } finally {
     await unlink(scriptPath).catch(() => {});
   }
+});
+
+async function runBashCompletion(t, words, { cwd, shellOpts = '' } = {}) {
+  const { stdout } = await runCompletion(['bash']);
+  const scriptPath = join(cwd, 'completion.sh');
+  await writeFile(scriptPath, stdout, 'utf8');
+  const wordList = words.map((w) => `'${w.replaceAll("'", `'\\''`)}'`).join(' ');
+  const driver = [
+    shellOpts,
+    "source './completion.sh'",
+    `COMP_WORDS=(${wordList})`,
+    `COMP_CWORD=$((${words.length} - 1))`,
+    '_commit_echo',
+    'printf "%s\\n" "${COMPREPLY[@]}"',
+  ].join('\n');
+  const { stdout: out } = await execFileAsync('bash', ['-c', driver], { cwd });
+  return out.split('\n').filter(Boolean).sort();
+}
+
+test('bash completion scans positionals at runtime (batch, config, interleaved options)', async (t) => {
+  if (!(await isBashAvailable())) {
+    t.skip('bash is not runnable — skipping runtime completion check');
+    return;
+  }
+  const cwd = await mkdtemp(join(tmpdir(), 'commit-echo-completion-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, 'alpha'));
+  await mkdir(join(cwd, 'beta'));
+
+  // batch: directory completion only before the first positional
+  assert.deepEqual(await runBashCompletion(t, ['commit-echo', 'batch', ''], { cwd }), ['alpha', 'beta']);
+  assert.deepEqual(await runBashCompletion(t, ['commit-echo', 'batch', 'alpha', ''], { cwd }), []);
+  assert.deepEqual(await runBashCompletion(t, ['commit-echo', 'batch', '--recursive', 'alpha', ''], { cwd }), []);
+
+  // config: zero, one, and multiple positional arguments
+  assert.deepEqual(await runBashCompletion(t, ['commit-echo', 'config', ''], { cwd }), ['set']);
+  assert.ok((await runBashCompletion(t, ['commit-echo', 'config', 'set', ''], { cwd })).includes('provider'));
+  assert.deepEqual(await runBashCompletion(t, ['commit-echo', 'config', 'set', 'provider', ''], { cwd }), []);
+
+  // interleaved options do not count as positionals
+  assert.ok((await runBashCompletion(t, ['commit-echo', '--no-color', 'config', ''], { cwd })).includes('set'));
+  assert.deepEqual(await runBashCompletion(t, ['commit-echo', 'config', '--no-color', 'set', ''], { cwd }), [
+    ...(await runBashCompletion(t, ['commit-echo', 'config', 'set', ''], { cwd })),
+  ]);
+});
+
+test('bash completion with set -u completes subcommands for an empty command line', async (t) => {
+  if (!(await isBashAvailable())) {
+    t.skip('bash is not runnable — skipping nounset completion check');
+    return;
+  }
+  const cwd = await mkdtemp(join(tmpdir(), 'commit-echo-completion-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const reply = await runBashCompletion(t, ['commit-echo', ''], { cwd, shellOpts: 'set -u' });
+  assert.ok(reply.includes('batch'));
+  assert.ok(reply.includes('config'));
 });
 
 test('Bash availability reports unavailable probes', async () => {
