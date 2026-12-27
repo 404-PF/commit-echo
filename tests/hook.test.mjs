@@ -95,6 +95,18 @@ test('buildHookCommitMessage preserves non-comment template content', () => {
   assert.ok(result.includes('# comment'));
 });
 
+test('buildHookCommitMessage indents suggested lines starting with # so git keeps them', () => {
+  const result = buildHookCommitMessage(
+    { index: 1, message: 'feat: add hook support', body: '## Changes\n- item one\n#123 related' },
+    '# Please enter the commit message for your changes.',
+  );
+
+  assert.equal(
+    result,
+    'feat: add hook support\n\n ## Changes\n- item one\n #123 related\n\n# Please enter the commit message for your changes.',
+  );
+});
+
 test('buildHookCommitMessage preserves template whitespace exactly', () => {
   const template = '\nTicket: ABC-123\n\nDetails:\n- add tests\n# comment\n\n';
   const result = buildHookCommitMessage(
