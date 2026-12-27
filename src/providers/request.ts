@@ -249,7 +249,7 @@ async function readBodyTextWithTimeout(
     let text = '';
     let bytesRead = 0;
 
-    while (true) {
+    while (!timedOut) {
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
@@ -260,9 +260,6 @@ async function readBodyTextWithTimeout(
           void reader.cancel().catch(() => undefined);
           break;
         }
-      }
-      if (timedOut) {
-        throw timeoutError();
       }
     }
 
