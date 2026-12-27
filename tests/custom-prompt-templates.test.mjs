@@ -583,6 +583,14 @@ test('leading --- with only separator markers does not leak into the user prompt
   });
 });
 
+test('blank line after a leading --- still finds the next separator', async () => {
+  await withTempFile('---\n\n---\n---', async (filePath) => {
+    const loaded = await loadTemplateFile(filePath);
+    assert.equal(loaded.systemTemplate, undefined);
+    assert.equal(loaded.userTemplate, undefined);
+  });
+});
+
 // --- resolvePrompts (shared-load) tests ---
 
 const PROMPT_CONFIG = (filePath) => ({
