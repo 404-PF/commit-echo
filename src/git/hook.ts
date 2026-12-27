@@ -192,7 +192,11 @@ async function clearPendingEntryFile(removePendingEntryFile: () => Promise<void>
 
 export function buildHookCommitMessage(selected: Suggestion, existingContent = ''): string {
   const body = selected.body?.replace(/^\n+/, '') ?? '';
-  const message = formatCommitMessage(selected.message, body);
+  // Indent lines starting with '#' so git's default comment stripping does not drop them.
+  const message = formatCommitMessage(selected.message, body)
+    .split('\n')
+    .map((line) => (line.startsWith('#') ? ` ${line}` : line))
+    .join('\n');
 
   if (!existingContent) {
     return message;
