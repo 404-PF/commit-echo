@@ -420,41 +420,69 @@ function toParsedSuggestion(current: { message: string; bodyLines: string[] }): 
   };
 }
 
+type ListStyle = 'numbered' | 'bullet';
+
+interface ListLineState {
+  listStyle: ListStyle | null;
+  bulletIndent: string | null;
+  lastNumberedIndex: number;
+}
+
+function classifyListLine(
+  line: string,
+  index: number,
+  state: ListLineState,
+): { text: string; style: ListStyle; bulletIndent?: string } | undefined {
+  // Keep numberedMatch and top-level bulletMatch as suggestions while using listStyle/bulletIndent to leave nested bullets in the current body.
+  const numberedMatch = line.match(/^\d+[.)]\s+(.*\S.*)/);
+  const bulletMatch = line.match(/^(\s*)[-*]\s+(.*\S.*)/);
+  // Bullets followed by a later numbered item are part of a numbered suggestion's body.
+  const bulletsArePromotable = state.listStyle !== 'numbered' || index > state.lastNumberedIndex;
+  const isTopLevelBullet =
+    bulletMatch &&
+    (bulletMatch[1] === ''
+      ? bulletsArePromotable
+      : state.listStyle !== 'numbered' && (state.bulletIndent == null || bulletMatch[1] === state.bulletIndent));
+  const listItemText = numberedMatch?.[1] ?? (isTopLevelBullet ? bulletMatch?.[2] : undefined);
+
+  if (!listItemText) {
+    return undefined;
+  }
+  return {
+    text: listItemText,
+    style: numberedMatch ? 'numbered' : 'bullet',
+    bulletIndent: bulletMatch?.[1],
+  };
+}
+
 export function parseSuggestions(rawContent: string, count: number = 3): { message: string; body?: string }[] {
   const content = sanitizeModelOutput(rawContent);
   const suggestions: { message: string; body?: string }[] = [];
   const lines = content.split('\n');
   let current: { message: string; bodyLines: string[] } | null = null;
-  let listStyle: 'numbered' | 'bullet' | null = null;
-  let bulletIndent: string | null = null;
-  const lastNumberedIndex = lines.reduce((last, l, i) => (/^\d+[.)]\s+.*\S/.test(l) ? i : last), -1);
+  const state: ListLineState = {
+    listStyle: null,
+    bulletIndent: null,
+    lastNumberedIndex: lines.reduce((last, l, i) => (/^\d+[.)]\s+.*\S/.test(l) ? i : last), -1),
+  };
 
   for (const [index, line] of lines.entries()) {
-    // Keep numberedMatch and top-level bulletMatch as suggestions while using listStyle/bulletIndent to leave nested bullets in the current body.
-    const numberedMatch = line.match(/^\d+[.)]\s+(.*\S.*)/);
-    const bulletMatch = line.match(/^(\s*)[-*]\s+(.*\S.*)/);
-    // Bullets followed by a later numbered item are part of a numbered suggestion's body.
-    const bulletsArePromotable = listStyle !== 'numbered' || index > lastNumberedIndex;
-    const isTopLevelBullet =
-      bulletMatch &&
-      (bulletMatch[1] === ''
-        ? bulletsArePromotable
-        : listStyle !== 'numbered' && (bulletIndent == null || bulletMatch[1] === bulletIndent));
-    const listItemText = numberedMatch?.[1] ?? (isTopLevelBullet ? bulletMatch?.[2] : undefined);
+    const item = classifyListLine(line, index, state);
 
-    if (listItemText) {
+    if (item) {
       if (current) {
         suggestions.push(toParsedSuggestion(current));
       }
-      current = { message: listItemText.trim(), bodyLines: [] };
-      listStyle = numberedMatch ? 'numbered' : 'bullet';
-      if (bulletMatch && bulletIndent == null) {
-        bulletIndent = bulletMatch[1]!;
+      current = { message: item.text.trim(), bodyLines: [] };
+      state.listStyle = item.style;
+      if (item.bulletIndent != null && state.bulletIndent == null) {
+        state.bulletIndent = item.bulletIndent;
       }
     } else if (current) {
       const trimmed = line.trim();
       if (trimmed) {
-        const bodyLine = listStyle === 'numbered' && bulletMatch ? bulletMatch[2]!.trim() : trimmed;
+        const bulletMatch = line.match(/^(\s*)[-*]\s+(.*\S.*)/);
+        const bodyLine = state.listStyle === 'numbered' && bulletMatch ? bulletMatch[2]!.trim() : trimmed;
         current.bodyLines.push(bodyLine);
       }
     }
