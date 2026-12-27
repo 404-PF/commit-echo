@@ -142,7 +142,7 @@ function parseTemplateContent(raw: string): { systemTemplate?: string; userTempl
   let body = content;
   let hadLeadingSeparator = false;
   if (body.startsWith(`${SEPARATOR}\n`)) {
-    body = stripLeadingMarker(body);
+    body = body.slice(SEPARATOR.length + 1);
     hadLeadingSeparator = true;
   }
 
