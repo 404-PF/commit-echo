@@ -51,7 +51,7 @@ function linkExternalSignal(controller: AbortController, signal: AbortSignal): (
   return () => signal.removeEventListener('abort', abortFromExternal);
 }
 
-function wrapBodyWithTimeout(body: ReadableStream<Uint8Array>, onSettled: () => void): ReadableStream<Uint8Array> {
+function forwardBodyWithCleanup(body: ReadableStream<Uint8Array>, onSettled: () => void): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   let readerReleased = false;
   const releaseReader = () => {
@@ -141,7 +141,7 @@ export async function fetchWithTimeout(
 
     clearTimeout(timeout);
 
-    const wrappedBody = wrapBodyWithTimeout(response.body, cleanup);
+    const wrappedBody = forwardBodyWithCleanup(response.body, cleanup);
 
     return new Response(wrappedBody, {
       status: response.status,

@@ -190,20 +190,36 @@ async function clearPendingEntryFile(removePendingEntryFile: () => Promise<void>
   }
 }
 
+const GIT_AUTO_COMMENT_CHAR_CANDIDATES = '#;@!$%^&|:';
+
 export function readGitCommentChar(): string {
   try {
-    const value = runGitSync(['config', '--get', 'core.commentChar']).trim();
-    return value && value !== 'auto' ? value : '#';
+    return runGitSync(['config', '--get', 'core.commentChar']).replace(/\r?\n$/, '') || '#';
   } catch {
     return '#';
   }
 }
 
+function resolveCommentChar(commentChar: string, lines: string[]): string {
+  if (commentChar !== 'auto') {
+    return commentChar;
+  }
+  return (
+    [...GIT_AUTO_COMMENT_CHAR_CANDIDATES].find((candidate) => !lines.some((line) => line.startsWith(candidate))) ?? '#'
+  );
+}
+
 export function buildHookCommitMessage(selected: Suggestion, existingContent = '', commentChar = '#'): string {
+  const bodyLines = (selected.body?.replace(/^\n+/, '') ?? '').split('\n');
+  const activeCommentChar = resolveCommentChar(commentChar, [
+    selected.message,
+    ...bodyLines,
+    ...existingContent.split('\n'),
+  ]);
   // Only lines starting with git's active comment character are stripped, so indent them to keep them.
-  const escapeLine = (line: string) => (commentChar === '#' && line.startsWith('#') ? ` ${line}` : line);
+  const escapeLine = (line: string) => (activeCommentChar && line.startsWith(activeCommentChar) ? ` ${line}` : line);
   const subject = escapeLine(selected.message);
-  const body = (selected.body?.replace(/^\n+/, '') ?? '').split('\n').map(escapeLine).join('\n');
+  const body = bodyLines.map(escapeLine).join('\n');
   const message = formatCommitMessage(subject, body);
 
   if (!existingContent) {
