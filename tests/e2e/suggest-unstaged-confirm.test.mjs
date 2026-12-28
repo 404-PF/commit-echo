@@ -99,6 +99,18 @@ test('suggest does not use unstaged changes without confirmation', async (t) => 
   assert.equal(result.stderr.replace(/warning:.*CRLF.*\n/g, ''), '');
 });
 
+test('suggest --commit does not offer unstaged changes it cannot commit', async (t) => {
+  const fixture = await setupFixture(t, 'commit-echo-unstaged-commit-');
+  const result = await runSuggest(['--commit'], fixture, 'y\n');
+
+  assert.equal(result.code, 0);
+  assert.match(result.stdout, /No staged changes found\. Stage changes with `git add` and try again\./);
+  assert.doesNotMatch(result.stdout, /Use unstaged changes for suggestions/);
+  assert.doesNotMatch(result.stdout, /Failed to read git diff/);
+  // Ignore Git CRLF warnings on Windows
+  assert.equal(result.stderr.replace(/warning:.*CRLF.*\n/g, ''), '');
+});
+
 test('suggest --yes allows unstaged changes for noninteractive dry runs', async (t) => {
   const fixture = await setupFixture(t, 'commit-echo-unstaged-yes-');
   const result = await runSuggest(['--yes', '--dry-run'], fixture);
