@@ -2,6 +2,7 @@ import { intro, outro } from '@clack/prompts';
 import { resolve } from 'node:path';
 import pc from 'picocolors';
 import {
+  BASE_URL_ENV_VAR,
   configExists,
   envValue,
   getBaseUrlError,
@@ -45,8 +46,7 @@ export const CONFIG_SET_KEYS = [
 type ConfigSetKey = (typeof CONFIG_SET_KEYS)[number];
 type ConfigSetValueMap = Pick<Config, ConfigSetKey>;
 
-const CUSTOM_BASE_URL_REQUIRED_MESSAGE =
-  'Custom provider requires a configured baseUrl (run `config set baseUrl <url>` or set COMMIT_ECHO_BASE_URL).';
+const CUSTOM_BASE_URL_REQUIRED_MESSAGE = `Custom provider requires a configured baseUrl (run \`config set baseUrl <url>\` or set ${BASE_URL_ENV_VAR}).`;
 
 function isConfigSetKey(key: string): key is ConfigSetKey {
   return CONFIG_SET_KEYS.includes(key as ConfigSetKey);
@@ -148,7 +148,7 @@ function updateConfigFromRawValue(config: Config, key: ConfigSetKey, rawValue: s
   // override is treated as unset, matching loadConfig().
   const affectsEndpoint = updatedConfig.provider === CUSTOM_PROVIDER_KEY && (key === 'provider' || key === 'baseUrl');
   if (affectsEndpoint) {
-    const envBaseUrl = envValue('COMMIT_ECHO_BASE_URL');
+    const envBaseUrl = envValue(BASE_URL_ENV_VAR);
     const effectiveBaseUrl = envBaseUrl || updatedConfig.baseUrl?.trim();
     if (!effectiveBaseUrl) {
       throw new Error(CUSTOM_BASE_URL_REQUIRED_MESSAGE);

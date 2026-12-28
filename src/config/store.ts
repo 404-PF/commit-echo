@@ -50,6 +50,8 @@ const ENV_VARS = {
   templatePath: 'COMMIT_ECHO_TEMPLATE_PATH',
 } as const;
 
+export const BASE_URL_ENV_VAR = ENV_VARS.baseUrl;
+
 /**
  * Returns the value if it is a positive integer number, otherwise undefined.
  * Callers convert strings (env vars, CLI input) before calling.
