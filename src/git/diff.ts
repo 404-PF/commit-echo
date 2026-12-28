@@ -390,7 +390,7 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
       continue;
     }
 
-    if (hasHeadCommit(resolve(repoRoot, entry))) {
+    if (getHeadHash(resolve(repoRoot, entry)) !== undefined) {
       pathspecs.push(entry);
     } else {
       unbornNestedFiles.push(...listUnbornNestedFiles(repoRoot, entry));
@@ -417,15 +417,6 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
   }
 
   return joinDiffParts(parts.filter((part) => part.trim().length > 0));
-}
-
-function hasHeadCommit(cwd: string): boolean {
-  try {
-    runGitSync(['rev-parse', '--verify', 'HEAD'], gitPipeOptions(cwd));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 interface UnbornNestedFile {
