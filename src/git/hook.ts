@@ -190,13 +190,37 @@ async function clearPendingEntryFile(removePendingEntryFile: () => Promise<void>
   }
 }
 
-export function buildHookCommitMessage(selected: Suggestion, existingContent = ''): string {
-  // Indent body lines starting with '#' so git's default comment stripping does not drop them.
-  const body = (selected.body?.replace(/^\n+/, '') ?? '')
-    .split('\n')
-    .map((line) => (line.startsWith('#') ? ` ${line}` : line))
-    .join('\n');
-  const message = formatCommitMessage(selected.message, body);
+const GIT_AUTO_COMMENT_CHAR_CANDIDATES = '#;@!$%^&|:';
+
+export function readGitCommentChar(): string {
+  try {
+    return runGitSync(['config', '--get', 'core.commentChar']).replace(/\r?\n$/, '') || '#';
+  } catch {
+    return '#';
+  }
+}
+
+function resolveCommentChar(commentChar: string, lines: string[]): string {
+  if (commentChar !== 'auto') {
+    return commentChar;
+  }
+  return (
+    [...GIT_AUTO_COMMENT_CHAR_CANDIDATES].find((candidate) => !lines.some((line) => line.startsWith(candidate))) ?? '#'
+  );
+}
+
+export function buildHookCommitMessage(selected: Suggestion, existingContent = '', commentChar = '#'): string {
+  const bodyLines = (selected.body?.replace(/^\n+/, '') ?? '').split('\n');
+  const activeCommentChar = resolveCommentChar(commentChar, [
+    selected.message,
+    ...bodyLines,
+    ...existingContent.split('\n'),
+  ]);
+  // Only lines starting with git's active comment character are stripped, so indent them to keep them.
+  const escapeLine = (line: string) => (activeCommentChar && line.startsWith(activeCommentChar) ? ` ${line}` : line);
+  const subject = escapeLine(selected.message);
+  const body = bodyLines.map(escapeLine).join('\n');
+  const message = formatCommitMessage(subject, body);
 
   if (!existingContent) {
     return message;
@@ -802,6 +826,8 @@ export async function runPrepareCommitMsgHook(
     return;
   }
 
+  // Read before the deadline starts so the synchronous git spawn does not count against the timeout.
+  const commentChar = readGitCommentChar();
   const timeoutMs = deps.timeoutMs ?? PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS;
   const deadline = createHookDeadline(timeoutMs);
   let originalMessage: string | undefined;
@@ -819,7 +845,7 @@ export async function runPrepareCommitMsgHook(
       originalMessage = await deps.readMessageFile(args.messageFile);
       deadline.ensureWithinDeadline();
 
-      const nextContent = buildHookCommitMessage(generated.selected, originalMessage);
+      const nextContent = buildHookCommitMessage(generated.selected, originalMessage, commentChar);
       deadline.ensureWithinDeadline();
       messageWriteAttempted = true;
       await deps.writeMessageFile(args.messageFile, nextContent);

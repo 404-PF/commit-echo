@@ -107,6 +107,48 @@ test('buildHookCommitMessage indents suggested lines starting with # so git keep
   );
 });
 
+test('buildHookCommitMessage indents a subject starting with # so git keeps it', () => {
+  const result = buildHookCommitMessage({ index: 1, message: '#42 Fix crash', body: 'Details here' });
+
+  assert.equal(result, ' #42 Fix crash\n\nDetails here');
+});
+
+test('buildHookCommitMessage escapes lines starting with the active comment character', () => {
+  const result = buildHookCommitMessage(
+    { index: 1, message: ';42 Fix crash', body: ';123 related' },
+    '; Please enter the commit message.',
+    ';',
+  );
+
+  assert.equal(result, ' ;42 Fix crash\n\n ;123 related\n\n; Please enter the commit message.');
+});
+
+test('buildHookCommitMessage does not escape # lines when git uses another comment character', () => {
+  const result = buildHookCommitMessage(
+    { index: 1, message: '#42 Fix crash', body: '#123 related' },
+    '; Please enter the commit message.',
+    ';',
+  );
+
+  assert.equal(result, '#42 Fix crash\n\n#123 related\n\n; Please enter the commit message.');
+});
+
+test('buildHookCommitMessage picks an auto comment character unused by the message', () => {
+  const result = buildHookCommitMessage(
+    { index: 1, message: '#42 Fix crash', body: ';note' },
+    '# template comment',
+    'auto',
+  );
+
+  assert.equal(result, '#42 Fix crash\n\n;note\n\n# template comment');
+});
+
+test('buildHookCommitMessage does not indent # lines when git uses a space comment character', () => {
+  const result = buildHookCommitMessage({ index: 1, message: '#42 Fix crash', body: 'Details here' }, '', ' ');
+
+  assert.equal(result, '#42 Fix crash\n\nDetails here');
+});
+
 test('buildHookCommitMessage preserves template whitespace exactly', () => {
   const template = '\nTicket: ABC-123\n\nDetails:\n- add tests\n# comment\n\n';
   const result = buildHookCommitMessage(

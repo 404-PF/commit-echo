@@ -160,63 +160,6 @@ test('aborts provider requests that exceed the timeout', async () => {
   }
 });
 
-test('times out and aborts a response body that stalls after headers', async () => {
-  const originalFetch = globalThis.fetch;
-  const controller = new AbortController();
-  let sawAbort = false;
-
-  globalThis.fetch = async (_url, init) => {
-    init.signal.addEventListener(
-      'abort',
-      () => {
-        sawAbort = true;
-      },
-      { once: true },
-    );
-
-    const body = new ReadableStream({
-      pull() {
-        if (init.signal.aborted) {
-          return Promise.reject(init.signal.reason);
-        }
-
-        return new Promise((_resolve, reject) => {
-          const fallback = setTimeout(() => {
-            reject(new Error('stalled body mock did not observe the abort signal'));
-          }, 1000);
-          init.signal.addEventListener(
-            'abort',
-            () => {
-              clearTimeout(fallback);
-              reject(init.signal.reason);
-            },
-            { once: true },
-          );
-        });
-      },
-    });
-
-    return new Response(body);
-  };
-
-  try {
-    const response = await fetchWithTimeout(
-      'https://example.invalid/models',
-      {},
-      {
-        label: 'Provider request',
-        timeoutMs: 5,
-        controller,
-      },
-    );
-    await assert.rejects(response.text(), /Provider request timed out after 5ms/);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-
-  assert.equal(sawAbort, true);
-});
-
 test('preserves external cancellation after response headers for streaming requests', async () => {
   const originalFetch = globalThis.fetch;
   const controller = new AbortController();
@@ -267,7 +210,6 @@ test('preserves external cancellation after response headers for streaming reque
         timeoutMs: 1000,
         controller,
         signal: externalController.signal,
-        keepTimeoutThroughBody: false,
       },
     );
     const bodyPromise = response.text();

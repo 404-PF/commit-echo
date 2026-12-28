@@ -51,11 +51,7 @@ function linkExternalSignal(controller: AbortController, signal: AbortSignal): (
   return () => signal.removeEventListener('abort', abortFromExternal);
 }
 
-function wrapBodyWithTimeout(
-  body: ReadableStream<Uint8Array>,
-  onSettled: () => void,
-  getTimeoutError: () => ProviderResponseTimeoutError | undefined,
-): ReadableStream<Uint8Array> {
+function forwardBodyWithCleanup(body: ReadableStream<Uint8Array>, onSettled: () => void): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   let readerReleased = false;
   const releaseReader = () => {
@@ -77,7 +73,7 @@ function wrapBodyWithTimeout(
         streamController.enqueue(result.value);
       } catch (error) {
         onSettled();
-        streamController.error(getTimeoutError() ?? error);
+        streamController.error(error);
         releaseReader();
       }
     },
@@ -100,7 +96,6 @@ export async function fetchWithTimeout(
     timeoutMs?: number;
     controller?: AbortController;
     signal?: AbortSignal;
-    keepTimeoutThroughBody?: boolean;
   },
 ): Promise<Response> {
   const {
@@ -108,7 +103,6 @@ export async function fetchWithTimeout(
     timeoutMs = DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
     controller = new AbortController(),
     signal: externalSignal,
-    keepTimeoutThroughBody = true,
   } = options;
   let timeoutError: ProviderResponseTimeoutError | undefined;
   const detachExternalSignal = externalSignal ? linkExternalSignal(controller, externalSignal) : () => {};
@@ -145,11 +139,9 @@ export async function fetchWithTimeout(
       return response;
     }
 
-    if (!keepTimeoutThroughBody) {
-      clearTimeout(timeout);
-    }
+    clearTimeout(timeout);
 
-    const wrappedBody = wrapBodyWithTimeout(response.body, cleanup, () => timeoutError);
+    const wrappedBody = forwardBodyWithCleanup(response.body, cleanup);
 
     return new Response(wrappedBody, {
       status: response.status,
@@ -188,7 +180,6 @@ export async function postJsonWithTimeout(
       label: options.label,
       controller: options.controller,
       signal: options.signal,
-      keepTimeoutThroughBody: false,
     },
   );
 
@@ -330,7 +321,6 @@ export async function fetchModelsJson<T>(url: string, headers: Record<string, st
     {
       label: `${label} request`,
       controller,
-      keepTimeoutThroughBody: false,
     },
   );
 
