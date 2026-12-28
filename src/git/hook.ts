@@ -190,9 +190,18 @@ async function clearPendingEntryFile(removePendingEntryFile: () => Promise<void>
   }
 }
 
-export function buildHookCommitMessage(selected: Suggestion, existingContent = ''): string {
-  // Indent subject and body lines starting with '#' so git's default comment stripping does not drop them.
-  const escapeLine = (line: string) => (line.startsWith('#') ? ` ${line}` : line);
+export function readGitCommentChar(): string {
+  try {
+    const value = runGitSync(['config', '--get', 'core.commentChar']).trim();
+    return value && value !== 'auto' ? value : '#';
+  } catch {
+    return '#';
+  }
+}
+
+export function buildHookCommitMessage(selected: Suggestion, existingContent = '', commentChar = '#'): string {
+  // Only lines starting with git's active comment character are stripped, so indent them to keep them.
+  const escapeLine = (line: string) => (commentChar === '#' && line.startsWith('#') ? ` ${line}` : line);
   const subject = escapeLine(selected.message);
   const body = (selected.body?.replace(/^\n+/, '') ?? '').split('\n').map(escapeLine).join('\n');
   const message = formatCommitMessage(subject, body);
@@ -818,7 +827,7 @@ export async function runPrepareCommitMsgHook(
       originalMessage = await deps.readMessageFile(args.messageFile);
       deadline.ensureWithinDeadline();
 
-      const nextContent = buildHookCommitMessage(generated.selected, originalMessage);
+      const nextContent = buildHookCommitMessage(generated.selected, originalMessage, readGitCommentChar());
       deadline.ensureWithinDeadline();
       messageWriteAttempted = true;
       await deps.writeMessageFile(args.messageFile, nextContent);
