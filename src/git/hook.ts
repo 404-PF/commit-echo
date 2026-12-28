@@ -810,6 +810,8 @@ export async function runPrepareCommitMsgHook(
     return;
   }
 
+  // Read before the deadline starts so the synchronous git spawn does not count against the timeout.
+  const commentChar = readGitCommentChar();
   const timeoutMs = deps.timeoutMs ?? PREPARE_COMMIT_MSG_HOOK_TIMEOUT_MS;
   const deadline = createHookDeadline(timeoutMs);
   let originalMessage: string | undefined;
@@ -827,7 +829,7 @@ export async function runPrepareCommitMsgHook(
       originalMessage = await deps.readMessageFile(args.messageFile);
       deadline.ensureWithinDeadline();
 
-      const nextContent = buildHookCommitMessage(generated.selected, originalMessage, readGitCommentChar());
+      const nextContent = buildHookCommitMessage(generated.selected, originalMessage, commentChar);
       deadline.ensureWithinDeadline();
       messageWriteAttempted = true;
       await deps.writeMessageFile(args.messageFile, nextContent);
