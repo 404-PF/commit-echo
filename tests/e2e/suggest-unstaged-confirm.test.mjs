@@ -111,6 +111,18 @@ test('suggest --commit does not offer unstaged changes it cannot commit', async 
   assert.equal(result.stderr.replace(/warning:.*CRLF.*\n/g, ''), '');
 });
 
+test('suggest --commit --dry-run previews unstaged changes after confirmation', async (t) => {
+  const fixture = await setupFixture(t, 'commit-echo-unstaged-commit-dry-preview-');
+  const result = await runSuggest(['--commit', '--dry-run'], fixture, 'y\n');
+
+  assert.equal(result.code, 0);
+  assert.match(result.stdout, /Dry run: no LLM API call will be made\./);
+  assert.match(result.stdout, /unstaged update/);
+  assert.doesNotMatch(result.stdout, /No staged changes found\. Stage changes/);
+  // Ignore Git CRLF warnings on Windows
+  assert.equal(result.stderr.replace(/warning:.*CRLF.*\n/g, ''), '');
+});
+
 test('suggest --commit --yes --dry-run refuses unstaged changes it cannot commit', async (t) => {
   const fixture = await setupFixture(t, 'commit-echo-unstaged-commit-yes-dry-');
   const result = await runSuggest(['--commit', '--yes', '--dry-run'], fixture);

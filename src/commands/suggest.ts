@@ -363,7 +363,8 @@ async function resolveSuggestionDiff(
     return undefined;
   }
 
-  if (options.commit && (options.dryRun || !options.autoCommit)) {
+  const cannotCommitUnstaged = options.commit && (options.autoCommit ? options.dryRun : !options.dryRun);
+  if (cannotCommitUnstaged) {
     outro(pc.yellow('No staged changes found. Stage changes with `git add` and try again.'));
     return undefined;
   }
