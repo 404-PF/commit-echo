@@ -62,7 +62,7 @@ async function setupFixture(t, prefix) {
   return { repo, env };
 }
 
-async function runSuggest(args, fixture, input = '') {
+async function runSuggest(args, fixture, input = '', { waitForPrompt } = {}) {
   const child = spawn(process.execPath, [join(process.cwd(), 'dist/index.js'), 'suggest', ...args], {
     cwd: fixture.repo,
     env: fixture.env,
@@ -78,10 +78,24 @@ async function runSuggest(args, fixture, input = '') {
     stderr += chunk.toString();
   });
 
-  if (input) {
-    child.stdin.write(input);
+  const answer = () => {
+    if (input) {
+      child.stdin.write(input);
+    }
+    child.stdin.end();
+  };
+  if (waitForPrompt) {
+    // Piped input sent before the prompt attaches its listeners can be lost (seen on Windows).
+    const interval = setInterval(() => {
+      if (waitForPrompt.test(stdout)) {
+        clearInterval(interval);
+        answer();
+      }
+    }, 10);
+    child.on('exit', () => clearInterval(interval));
+  } else {
+    answer();
   }
-  child.stdin.end();
 
   const result = await onceExit(child);
   return { ...result, stdout, stderr };
@@ -113,7 +127,9 @@ test('suggest --commit does not offer unstaged changes it cannot commit', async 
 
 test('suggest --commit --dry-run previews unstaged changes after confirmation', async (t) => {
   const fixture = await setupFixture(t, 'commit-echo-unstaged-commit-dry-preview-');
-  const result = await runSuggest(['--commit', '--dry-run'], fixture, 'y\n');
+  const result = await runSuggest(['--commit', '--dry-run'], fixture, 'y\n', {
+    waitForPrompt: /Use unstaged changes for suggestions\?/,
+  });
 
   assert.equal(result.code, 0);
   assert.match(result.stdout, /Dry run: no LLM API call will be made\./);
