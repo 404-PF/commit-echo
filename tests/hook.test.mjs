@@ -107,6 +107,12 @@ test('buildHookCommitMessage indents suggested lines starting with # so git keep
   );
 });
 
+test('buildHookCommitMessage indents a subject starting with # so git keeps it', () => {
+  const result = buildHookCommitMessage({ index: 1, message: '#42 Fix crash', body: 'Details here' });
+
+  assert.equal(result, ' #42 Fix crash\n\nDetails here');
+});
+
 test('buildHookCommitMessage preserves template whitespace exactly', () => {
   const template = '\nTicket: ABC-123\n\nDetails:\n- add tests\n# comment\n\n';
   const result = buildHookCommitMessage(
