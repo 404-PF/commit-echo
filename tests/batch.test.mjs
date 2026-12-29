@@ -564,6 +564,83 @@ test('commitVerifiedStagedDiff restores merge state when rolling back a merge co
   }
 });
 
+test('commitVerifiedStagedDiff reports manual reset when a rollback ref move fails', () => {
+  const root = createTempDir();
+  try {
+    const repo = initRepo(root, 'repo');
+    writeFileSync(join(repo, 'a.txt'), 'base\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+    git(['commit', '-m', 'init'], repo);
+    const before = git(['rev-parse', 'HEAD'], repo).trim();
+    const branchRef = git(['symbolic-ref', 'HEAD'], repo).trim();
+
+    writeFileSync(join(repo, 'b.txt'), 'b\n', 'utf-8');
+    git(['add', 'b.txt'], repo);
+    const analyzed = getStagedDiff(repo).diff;
+
+    writeFileSync(join(repo, 'c.txt'), 'c\n', 'utf-8');
+    writeFileSync(join(repo, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\ngit add c.txt\n', { mode: 0o755 });
+    writeFileSync(
+      join(repo, '.git', 'hooks', 'post-commit'),
+      `#!/bin/sh\ntouch "${join(repo, '.git', branchRef + '.lock')}"\n`,
+      { mode: 0o755 },
+    );
+
+    assert.throws(
+      () => commitVerifiedStagedDiff(repo, analyzed, 'feat: add b'),
+      (err) =>
+        err instanceof Error &&
+        /Rollback also failed/.test(err.message) &&
+        err.message.includes(`git update-ref HEAD ${before} `) &&
+        !/already restored/.test(err.message),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('commitVerifiedStagedDiff reports restored HEAD and merge contents when merge-state write fails after rollback', () => {
+  const root = createTempDir();
+  try {
+    const repo = initRepo(root, 'repo');
+    writeFileSync(join(repo, 'a.txt'), 'base\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+    commit('init', undefined, repo);
+    git(['checkout', '-q', '-b', 'feature'], repo);
+    writeFileSync(join(repo, 'a.txt'), 'feature\n', 'utf-8');
+    git(['commit', '-q', '-am', 'feat: feature'], repo);
+    git(['checkout', '-q', '-'], repo);
+    writeFileSync(join(repo, 'a.txt'), 'main\n', 'utf-8');
+    git(['commit', '-q', '-am', 'feat: main'], repo);
+    assert.throws(() => git(['merge', '--no-edit', 'feature'], repo));
+    const mergeHead = git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], repo).trim();
+    const before = git(['rev-parse', 'HEAD'], repo).trim();
+    writeFileSync(join(repo, 'a.txt'), 'resolved\n', 'utf-8');
+    git(['add', 'a.txt'], repo);
+    const analyzed = getStagedDiff(repo).diff;
+
+    writeFileSync(join(repo, 'c.txt'), 'c\n', 'utf-8');
+    writeFileSync(join(repo, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\ngit add c.txt\n', { mode: 0o755 });
+    const mergeHeadPath = join(repo, '.git', 'MERGE_HEAD');
+    writeFileSync(
+      join(repo, '.git', 'hooks', 'post-commit'),
+      `#!/bin/sh\nrm -f "${mergeHeadPath}" && mkdir "${mergeHeadPath}"\n`,
+      { mode: 0o755 },
+    );
+
+    assert.throws(
+      () => commitVerifiedStagedDiff(repo, analyzed, 'merge: resolve a'),
+      (err) =>
+        err instanceof Error &&
+        /HEAD was already restored to the previous commit/.test(err.message) &&
+        err.message.includes(`${mergeHeadPath} = ${JSON.stringify(mergeHead + '\n')}`),
+    );
+    assert.equal(git(['rev-parse', 'HEAD'], repo).trim(), before);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('commitVerifiedStagedDiff commits a staged merge resolution without rolling back', () => {
   const root = createTempDir();
   try {
