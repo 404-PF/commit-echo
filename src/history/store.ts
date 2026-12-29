@@ -118,33 +118,37 @@ function isCommitEntry(value: unknown): value is CommitEntry {
   );
 }
 
-/** Parse a history line, returning undefined for blank, corrupted, or schema-invalid rows. */
-function parseHistoryLine(line: string): CommitEntry | undefined {
-  if (line.trim().length === 0) return undefined;
+type HistoryLineResult = { kind: 'blank' } | { kind: 'invalid' } | { kind: 'entry'; entry: CommitEntry };
+
+/** Classify a history line as blank, invalid (corrupted or schema-invalid), or a valid entry. */
+function classifyHistoryLine(line: string): HistoryLineResult {
+  if (line.trim().length === 0) return { kind: 'blank' };
 
   try {
     const parsed: unknown = JSON.parse(line);
-    return isCommitEntry(parsed) ? parsed : undefined;
+    return isCommitEntry(parsed) ? { kind: 'entry', entry: parsed } : { kind: 'invalid' };
   } catch {
-    return undefined;
+    return { kind: 'invalid' };
   }
 }
 
-/** Parse a single line buffer, pushing valid entries or recording corrupted line numbers. */
+/** Classify a single line buffer, pushing valid entries or recording corrupted line numbers. */
 function processHistoryLine(
   lineBytes: Buffer,
   lineIndexFromEnd: number,
   entries: CommitEntry[],
   corruptedLineIndexesFromEnd: number[],
 ): void {
-  const line = lineBytes.toString('utf-8');
-  if (line.trim().length === 0) return;
-
-  const parsed = parseHistoryLine(line);
-  if (parsed) {
-    entries.push(parsed);
-  } else {
-    corruptedLineIndexesFromEnd.push(lineIndexFromEnd);
+  const result = classifyHistoryLine(lineBytes.toString('utf-8'));
+  switch (result.kind) {
+    case 'entry':
+      entries.push(result.entry);
+      break;
+    case 'invalid':
+      corruptedLineIndexesFromEnd.push(lineIndexFromEnd);
+      break;
+    case 'blank':
+      break;
   }
 }
 
@@ -345,14 +349,14 @@ export async function countEntries(): Promise<number> {
       const lines = (pending + chunk).split('\n');
       pending = lines.pop()!;
       for (const line of lines) {
-        if (parseHistoryLine(line)) count++;
+        if (classifyHistoryLine(line).kind === 'entry') count++;
       }
     }
   } finally {
     historyStream.destroy();
   }
 
-  if (parseHistoryLine(pending)) count++;
+  if (classifyHistoryLine(pending).kind === 'entry') count++;
 
   return count;
 }
