@@ -32,6 +32,14 @@ function isRetryableHistoryLockError(error: unknown): boolean {
   return hasErrorCode(error, 'EBUSY');
 }
 
+async function unlinkIfExists(path: string): Promise<void> {
+  try {
+    await unlink(path);
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) throw error;
+  }
+}
+
 function waitForHistoryLockRetry(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, HISTORY_LOCK_RETRY_MS));
 }
@@ -81,11 +89,7 @@ export async function restoreDetachedHistoryLock(detachedPath: string, lockPath:
     if (hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'EEXIST')) return false;
     throw error;
   }
-  try {
-    await unlink(detachedPath);
-  } catch (error) {
-    if (!hasErrorCode(error, 'ENOENT')) throw error;
-  }
+  await unlinkIfExists(detachedPath);
   return true;
 }
 
@@ -108,7 +112,7 @@ async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<
         await restoreDetachedHistoryLock(releasePath, lockPath);
         return false;
       }
-      await unlink(releasePath);
+      await unlinkIfExists(releasePath);
     } catch (error) {
       if (!hasErrorCode(error, 'ENOENT')) throw error;
     }
@@ -122,7 +126,7 @@ async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<
 async function releaseHistoryLockTakeover(takeoverPath: string, claimToken: string): Promise<void> {
   try {
     const content = await readFile(takeoverPath, 'utf-8');
-    if (content === claimToken) await unlink(takeoverPath);
+    if (content === claimToken) await unlinkIfExists(takeoverPath);
   } catch (error) {
     if (!hasErrorCode(error, 'ENOENT')) throw error;
   }
@@ -179,7 +183,7 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
           const detachedSnapshot = await readHistoryLockSnapshot(staleRemovalPath);
           const stillStale = isHistoryLockStale(detachedSnapshot.mtimeMs, Date.now());
           if (detachedSnapshot.ownerToken === lockSnapshot.ownerToken && stillStale) {
-            await unlink(staleRemovalPath);
+            await unlinkIfExists(staleRemovalPath);
           } else {
             // The owner renewed or a new writer took the lock after our check — restore it.
             await restoreDetachedHistoryLock(staleRemovalPath, lockPath);
