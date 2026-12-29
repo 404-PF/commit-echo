@@ -367,16 +367,18 @@ interface CommitMessageAnalysis {
   sentenceCase: boolean;
 }
 
-const EMPTY_STYLE_PROFILE: StyleProfile = {
-  avgLength: 0,
-  commonPrefixes: [],
-  prefixRates: {},
-  imperativeRate: 0,
-  sentenceCaseRate: 0,
-  usesScopeRate: 0,
-  usesBodyRate: 0,
-  totalCommits: 0,
-};
+function emptyStyleProfile(): StyleProfile {
+  return {
+    avgLength: 0,
+    commonPrefixes: [],
+    prefixRates: {},
+    imperativeRate: 0,
+    sentenceCaseRate: 0,
+    usesScopeRate: 0,
+    usesBodyRate: 0,
+    totalCommits: 0,
+  };
+}
 
 function analyzeCommitMessage(message: string): CommitMessageAnalysis {
   const lines = message.split('\n');
@@ -399,7 +401,7 @@ function analyzeCommitMessage(message: string): CommitMessageAnalysis {
 
 function aggregateProfile(records: CommitMessageAnalysis[]): StyleProfile {
   if (records.length === 0) {
-    return { ...EMPTY_STYLE_PROFILE, commonPrefixes: [], prefixRates: {} };
+    return emptyStyleProfile();
   }
 
   const total = records.length;
