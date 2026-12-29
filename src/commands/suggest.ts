@@ -376,7 +376,7 @@ async function generateWithSpinner(
 }
 
 async function resolveSuggestionDiff(
-  options: { autoCommit?: boolean },
+  options: { autoCommit?: boolean; commit?: boolean; dryRun?: boolean },
   prompts: SuggestPromptAdapter,
 ): Promise<DiffResult | undefined> {
   const stagedDiff = getStagedDiff();
@@ -387,6 +387,12 @@ async function resolveSuggestionDiff(
   const unstagedDiff = getUnstagedDiff();
   if (!unstagedDiff.hasChanges) {
     outro(pc.yellow('No changes detected in your working directory.'));
+    return undefined;
+  }
+
+  const cannotCommitUnstaged = options.commit && (options.autoCommit ? options.dryRun : !options.dryRun);
+  if (cannotCommitUnstaged) {
+    outro(pc.yellow('No staged changes found. Stage changes with `git add` and try again.'));
     return undefined;
   }
 
@@ -511,7 +517,10 @@ export async function suggestCommand(
 
   let diffResult: DiffResult | undefined;
   try {
-    diffResult = await resolveSuggestionDiff(options, prompts);
+    diffResult = await resolveSuggestionDiff(
+      { autoCommit: options.autoCommit, commit: shouldCommit, dryRun: options.dryRun },
+      prompts,
+    );
   } catch (err) {
     outro(pc.red(`Failed to read git diff: ${getErrorMessage(err)}`));
     return false;
