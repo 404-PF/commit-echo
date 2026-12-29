@@ -354,6 +354,11 @@ export async function saveConfig(config: Config): Promise<void> {
   invalidateConfigCache(configPath);
 }
 
+export const NO_CONFIG_MESSAGE = 'No configuration found. Run `commit-echo init` first.';
+export const NO_CONFIG_SETUP_MESSAGE =
+  'No configuration found. Run `commit-echo init` to set up your provider and model.';
+export const NO_CONFIG_JSON_ERROR = 'No configuration found. Run commit-echo init first.';
+
 export function configExists(): boolean {
   return existsSync(getConfigPath());
 }

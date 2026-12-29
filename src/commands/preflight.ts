@@ -4,7 +4,7 @@ import pc from 'picocolors';
 
 import type { Config } from '../types.js';
 
-import { configExists, loadConfig } from '../config/store.js';
+import { configExists, loadConfig, NO_CONFIG_SETUP_MESSAGE } from '../config/store.js';
 
 import { assertApiKeyAvailable } from '../llm/client.js';
 
@@ -12,7 +12,7 @@ import { getErrorMessage } from '../utils/errors.js';
 
 export async function loadConfigOrReport(): Promise<Config | undefined> {
   if (!configExists()) {
-    outro(pc.red('No configuration found. Run `commit-echo init` to set up your provider and model.'));
+    outro(pc.red(NO_CONFIG_SETUP_MESSAGE));
     return undefined;
   }
   try {

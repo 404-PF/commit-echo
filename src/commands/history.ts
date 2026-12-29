@@ -1,6 +1,6 @@
 import { intro, outro } from '@clack/prompts';
 import pc from 'picocolors';
-import { loadConfig, configExists } from '../config/store.js';
+import { loadConfig, configExists, NO_CONFIG_MESSAGE } from '../config/store.js';
 import { buildProfileFromEntries, formatProfile, loadEntries, countEntries } from '../history/store.js';
 import type { CommitEntry, StyleProfile } from '../types.js';
 
@@ -70,7 +70,7 @@ export async function historyCommand(options: HistoryCommandOptions = {}): Promi
   const snapshot = await loadHistorySnapshot();
 
   if (snapshot.status === 'no-config') {
-    outro(pc.yellow('No configuration found. Run `commit-echo init` first.'));
+    outro(pc.yellow(NO_CONFIG_MESSAGE));
     return;
   }
 

@@ -8,6 +8,8 @@ import {
   getBaseUrlError,
   loadConfig,
   loadRawConfigForUpdate,
+  NO_CONFIG_JSON_ERROR,
+  NO_CONFIG_MESSAGE,
   parsePositiveInteger,
   saveConfig,
   withConfigDefaults,
@@ -224,7 +226,7 @@ function getConfigJsonOutput(summary: ConfigSummary): ConfigJsonOutput {
 /** Prints the missing-config banner, optionally setting the process exit code. */
 function reportMissingConfig(exitCode?: number): void {
   intro(pc.bold(pc.cyan('commit-echo config')));
-  outro(pc.yellow('No configuration found. Run `commit-echo init` first.'));
+  outro(pc.yellow(NO_CONFIG_MESSAGE));
   if (exitCode !== undefined) {
     process.exitCode = exitCode;
   }
@@ -241,7 +243,7 @@ function reportConfigSetFailure(message: string): void {
 export async function configCommand(options: ConfigCommandOptions = {}): Promise<void> {
   if (!configExists()) {
     if (options.json) {
-      throw new Error('No configuration found. Run commit-echo init first.');
+      throw new Error(NO_CONFIG_JSON_ERROR);
     }
     reportMissingConfig();
     return;
