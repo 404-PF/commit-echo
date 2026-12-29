@@ -58,7 +58,8 @@ program.name('commit-echo');
 if (pkg?.version) {
   program.version(pkg.version);
 }
-program.description(pkg?.description ?? 'LLM-powered Git commit message assistant').addHelpText(
+const description = pkg === undefined ? '' : (pkg.description ?? 'LLM-powered Git commit message assistant');
+program.description(description).addHelpText(
   'after',
   `
 ${pc.dim('Examples:')}
@@ -185,7 +186,7 @@ program
   .description('Generate shell completion scripts for bash, zsh, fish, and powershell')
   .argument('[shell]', 'Target shell: bash, zsh, fish, or powershell')
   .action(async (shell?: string) => {
-    await runCliCommand(() => completionCommand(shell));
+    await runCliCommand(() => completionCommand(shell, { version: Boolean(pkg?.version) }));
   });
 
 const hookCommand = new Command('hook')
