@@ -86,10 +86,19 @@ async function runSuggest(args, fixture, input = '', { waitForPrompt } = {}) {
   };
   if (waitForPrompt) {
     // Piped input sent before the prompt attaches its listeners can be lost (seen on Windows).
+    // Closing stdin before the prompt consumes the answer makes it read EOF and cancel (seen on Windows),
+    // so wait until the prompt renders its submitted answer before ending stdin.
+    let answered = false;
     const interval = setInterval(() => {
-      if (waitForPrompt.test(stdout)) {
+      if (!answered && waitForPrompt.test(stdout)) {
+        answered = true;
+        if (input) {
+          child.stdin.write(input);
+        }
+      }
+      if (answered && /Dry run: no LLM|Cancelled\./.test(stdout)) {
         clearInterval(interval);
-        answer();
+        child.stdin.end();
       }
     }, 10);
     child.on('exit', () => clearInterval(interval));
