@@ -4,6 +4,8 @@ import { loadConfig, configExists } from '../config/store.js';
 import { buildProfileFromEntries, formatProfile, loadEntries, countEntries } from '../history/store.js';
 import type { CommitEntry, StyleProfile } from '../types.js';
 
+const RECENT_COMMIT_COUNT = 5;
+
 type HistoryCommandOptions = {
   json?: boolean;
 };
@@ -34,9 +36,9 @@ async function loadHistorySnapshot(): Promise<HistorySnapshot> {
     return { status: 'empty' };
   }
 
-  const entries = await loadEntries(Math.max(config.historySize, 5));
+  const entries = await loadEntries(Math.max(config.historySize, RECENT_COMMIT_COUNT));
   const profile = buildProfileFromEntries(entries.slice(0, config.historySize));
-  const recentCommits = entries.slice(0, 5).reverse();
+  const recentCommits = entries.slice(0, RECENT_COMMIT_COUNT).reverse();
 
   return { status: 'ok', profile, recentCommits, totalCommits: total };
 }
