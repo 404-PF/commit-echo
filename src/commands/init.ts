@@ -60,6 +60,14 @@ export function getStoredApiKeyForProvider(
   return storedKey || undefined;
 }
 
+function pickExistingApiKey(
+  storedKey: string | undefined,
+  apiKeyEnv: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  return env['COMMIT_ECHO_API_KEY']?.trim() || storedKey || env[apiKeyEnv]?.trim() || '';
+}
+
 export function getExistingApiKeyForProvider(
   provider: string,
   baseUrl: string | undefined,
@@ -67,12 +75,7 @@ export function getExistingApiKeyForProvider(
   apiKeyEnv: string,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  return (
-    env['COMMIT_ECHO_API_KEY']?.trim() ||
-    getStoredApiKeyForProvider(provider, baseUrl, storedConfig) ||
-    env[apiKeyEnv]?.trim() ||
-    ''
-  );
+  return pickExistingApiKey(getStoredApiKeyForProvider(provider, baseUrl, storedConfig), apiKeyEnv, env);
 }
 
 function hasUninstallChanges(result: UninstalledCommitHooks): boolean {
@@ -211,12 +214,7 @@ async function promptApiKey(
 
   const storedKey = getStoredApiKeyForProvider(provider.providerKey, provider.baseUrl, storedConfig);
   const envKey = envValue('COMMIT_ECHO_API_KEY') ?? envValue(provider.apiKeyEnv) ?? '';
-  const existingKey = getExistingApiKeyForProvider(
-    provider.providerKey,
-    provider.baseUrl,
-    storedConfig,
-    provider.apiKeyEnv,
-  );
+  const existingKey = pickExistingApiKey(storedKey, provider.apiKeyEnv);
 
   const keyResult = await askOrCancel(password(buildApiKeyPrompt(existingKey, provider.apiKeyEnv)));
   if (keyResult === null) return null;
