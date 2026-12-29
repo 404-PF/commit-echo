@@ -24,37 +24,36 @@ export interface BatchResult {
  * When `recursive` is true, descends into subdirectories to find nested repos.
  */
 export function findGitRepositories(rootDir: string, recursive: boolean): string[] {
-  const repos: string[] = [];
-
-  if (!existsSync(rootDir)) return repos;
+  if (!existsSync(rootDir)) return [];
 
   // If rootDir itself is a git repo, return it directly
-  if (existsSync(join(rootDir, '.git'))) {
-    repos.push(rootDir);
-    return repos.sort();
-  }
+  if (existsSync(join(rootDir, '.git'))) return [rootDir];
 
+  const repos: string[] = [];
+  collectNestedRepos(rootDir, recursive, repos);
+  return repos.sort();
+}
+
+function collectNestedRepos(dir: string, recursive: boolean, repos: string[]): void {
   let entries;
   try {
-    entries = readdirSync(rootDir, { withFileTypes: true });
+    entries = readdirSync(dir, { withFileTypes: true });
   } catch {
-    return repos; // skip unreadable directories
+    return; // skip unreadable directories
   }
 
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     if (entry.name.startsWith('.')) continue;
 
-    const fullPath = join(rootDir, entry.name);
+    const fullPath = join(dir, entry.name);
 
     if (existsSync(join(fullPath, '.git'))) {
       repos.push(fullPath);
     } else if (recursive) {
-      repos.push(...findGitRepositories(fullPath, true));
+      collectNestedRepos(fullPath, true, repos);
     }
   }
-
-  return repos.sort();
 }
 
 /**

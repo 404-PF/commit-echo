@@ -24,7 +24,9 @@ async function fileHandlePrototype(dir) {
 
 // The lease heartbeat is scheduled only after the owner token is written.
 async function waitForLockOwner(lockPath) {
+  const deadline = Date.now() + 10_000;
   while ((await readFile(lockPath, 'utf-8').catch(() => '')).length === 0) {
+    if (Date.now() > deadline) throw new Error(`lock owner was not written: ${lockPath}`);
     await new Promise((resolve) => setImmediate(resolve));
   }
 }
@@ -262,6 +264,20 @@ test('appendEntry keeps the entry and succeeds when renewal fails but the lock i
     restoreEnv('HOME', originalHome);
     restoreEnv('APPDATA', originalAppData);
     restoreEnv('XDG_CONFIG_HOME', originalXdgConfigHome);
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('waitForLockOwner rejects with the lock path when the owner never gets written', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'commit-echo-lock-deadline-'));
+  const lockPath = join(home, 'history.jsonl.lock');
+
+  try {
+    t.mock.timers.enable({ apis: ['Date'] });
+    const pending = waitForLockOwner(lockPath);
+    t.mock.timers.tick(10_001);
+    await assert.rejects(pending, (error) => error.message.includes(lockPath));
+  } finally {
     await rm(home, { recursive: true, force: true });
   }
 });
