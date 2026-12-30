@@ -204,24 +204,85 @@ export async function checkGitRepoWithSignal(signal?: AbortSignal): Promise<void
   }
 }
 
-/** Pins diff rendering so user config (e.g. `diff.mnemonicPrefix`) cannot change the `a/`/`b/` headers. */
+/** Pins diff rendering so user config (e.g. `diff.mnemonicPrefix`, `core.quotePath`) cannot change header formatting. */
 function withDiffRendering(args: string[]): string[] {
-  return ['-c', 'diff.mnemonicPrefix=false', ...args];
+  return ['-c', 'diff.mnemonicPrefix=false', '-c', 'core.quotePath=true', ...args];
 }
 
 interface DiffArgsOptions {
   cached?: boolean;
   globalArgs?: string[];
   pathspecs?: string[];
+  prefix?: string;
 }
 
-function diffArgs({ cached = false, globalArgs = [], pathspecs }: DiffArgsOptions = {}): string[] {
+// `prefix` is the path of the diffed repo relative to the outermost repo; Git applies it to the diff headers.
+function prefixArgs(prefix: string): string[] {
+  return prefix ? [`--src-prefix=a/${prefix}`, `--dst-prefix=b/${prefix}`] : [];
+}
+
+const C_UNESCAPES: Record<number, number> = { 0x61: 7, 0x62: 8, 0x74: 9, 0x6e: 10, 0x76: 11, 0x66: 12, 0x72: 13 };
+const C_ESCAPE_LETTERS: Record<number, string> = {
+  7: 'a',
+  8: 'b',
+  9: 't',
+  10: 'n',
+  11: 'v',
+  12: 'f',
+  13: 'r',
+  34: '"',
+  92: '\\',
+};
+
+function unquoteCPath(path: string): Buffer {
+  const raw = Buffer.from(path, 'utf8');
+  if (raw[0] !== 0x22) return raw;
+  const out: number[] = [];
+  for (let i = 1; i < raw.length - 1; i++) {
+    if (raw[i] !== 0x5c) {
+      out.push(raw[i]);
+      continue;
+    }
+    const next = raw[++i];
+    if (next >= 0x30 && next <= 0x37) {
+      out.push(parseInt(raw.subarray(i, i + 3).toString('latin1'), 8));
+      i += 2;
+    } else {
+      out.push(C_UNESCAPES[next] ?? next);
+    }
+  }
+  return Buffer.from(out);
+}
+
+function quoteCPath(bytes: Buffer): string {
+  const needsQuoting = bytes.some((b) => b < 0x20 || b === 0x22 || b === 0x5c || b >= 0x7f);
+  if (!needsQuoting) return bytes.toString('utf8');
+  let quoted = '"';
+  for (const b of bytes) {
+    if (C_ESCAPE_LETTERS[b]) quoted += '\\' + C_ESCAPE_LETTERS[b];
+    else if (b < 0x20 || b >= 0x7f) quoted += '\\' + b.toString(8).padStart(3, '0');
+    else quoted += String.fromCharCode(b);
+  }
+  return quoted + '"';
+}
+
+// Git applies --src-prefix/--dst-prefix to `diff --git` and `---`/`+++` headers but not to rename/copy path lines.
+function reRootRenameLines(diff: string, prefix: string): string {
+  if (!prefix) return diff;
+  return diff.replace(
+    /^((?:rename|copy) (?:from|to) )(.*)$/gm,
+    (_, label: string, path: string) => label + quoteCPath(Buffer.concat([Buffer.from(prefix), unquoteCPath(path)])),
+  );
+}
+
+function diffArgs({ cached = false, globalArgs = [], pathspecs, prefix = '' }: DiffArgsOptions = {}): string[] {
   return withDiffRendering([
     ...globalArgs,
     'diff',
     ...(cached ? ['--cached'] : []),
     '--no-color',
     '--no-ext-diff',
+    ...prefixArgs(prefix),
     ...(pathspecs ? ['--', ...pathspecs] : []),
   ]);
 }
@@ -379,11 +440,11 @@ function resolveRepoTopLevel(cwd: string): string {
   return runGitSync(['rev-parse', '--show-toplevel'], gitPipeOptions(cwd)).replace(/\n$/, '');
 }
 
-function getUntrackedDiff(repoRoot: string, cwd: string): string {
+function getUntrackedDiff(repoRoot: string, cwd: string, prefix = ''): string {
   const untrackedEntries = listNulSeparated(['ls-files', '--others', '--exclude-standard', '-z'], repoRoot);
 
   const pathspecs: string[] = [];
-  const unbornNestedFiles: UnbornNestedFile[] = [];
+  const unbornNestedEntries: string[] = [];
   for (const entry of untrackedEntries) {
     if (!entry.endsWith('/')) {
       pathspecs.push(entry);
@@ -393,7 +454,7 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
     if (getHeadHash(resolve(repoRoot, entry)) !== undefined) {
       pathspecs.push(entry);
     } else {
-      unbornNestedFiles.push(...listUnbornNestedFiles(repoRoot, entry));
+      unbornNestedEntries.push(entry);
     }
   }
 
@@ -404,30 +465,25 @@ function getUntrackedDiff(repoRoot: string, cwd: string): string {
       const options = gitDiffOptions(repoRoot, { GIT_INDEX_FILE: tempIndex });
       stageIntentToAddInTempIndex(repoRoot, pathspecs, options.env);
 
-      parts.push(runGitSync(diffArgs({ globalArgs: ['--literal-pathspecs'], pathspecs }), options));
+      parts.push(runGitSync(diffArgs({ globalArgs: ['--literal-pathspecs'], pathspecs, prefix }), options));
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
   }
 
-  for (const file of unbornNestedFiles) {
-    parts.push(
-      file.sha ? diffGitlinkAgainstEmpty(file.path, file.sha) : diffUntrackedFileAgainstEmpty(repoRoot, file.path),
-    );
+  for (const nestedEntry of unbornNestedEntries) {
+    parts.push(...diffUnbornNestedRepo(repoRoot, nestedEntry, prefix));
   }
 
   return joinDiffParts(parts.filter((part) => part.trim().length > 0));
 }
 
-interface UnbornNestedFile {
-  path: string;
-  sha?: string;
-}
-
-// Files inside a nested repo without commits cannot be intent-to-added to the parent index, so they are listed for direct diffing.
-// Staged embedded repos (gitlinks) are returned with their commit sha so they can be rendered without `--no-index`.
-function listUnbornNestedFiles(repoRoot: string, nestedEntry: string): UnbornNestedFile[] {
+// Files inside a nested repo without commits cannot be intent-to-added to the parent index, so they are diffed directly.
+// Sub-repos that do have commits are diffed against their own HEAD, so staged and unstaged edits are both shown.
+// `prefix` is the path of `repoRoot` relative to the outermost repo; every emitted header is relative to it.
+function diffUnbornNestedRepo(repoRoot: string, nestedEntry: string, prefix: string): string[] {
   const nestedRoot = resolve(repoRoot, nestedEntry);
+  const nestedPrefix = `${prefix}${nestedEntry}`;
   const gitlinks = new Map<string, string>();
   for (const line of runGitSync(['ls-files', '--stage', '-z'], gitDiffOptions(nestedRoot)).split('\0')) {
     const tab = line.indexOf('\t');
@@ -436,16 +492,36 @@ function listUnbornNestedFiles(repoRoot: string, nestedEntry: string): UnbornNes
     if (mode === '160000') gitlinks.set(line.slice(tab + 1), sha);
   }
 
-  const files: UnbornNestedFile[] = [];
+  const parts: string[] = [];
   const entries = listNulSeparated(['ls-files', '--cached', '--others', '--exclude-standard', '-z'], nestedRoot);
   for (const entry of entries) {
     if (entry.endsWith('/')) {
-      files.push(...listUnbornNestedFiles(repoRoot, `${nestedEntry}${entry}`));
+      if (getHeadHash(resolve(nestedRoot, entry)) !== undefined) {
+        parts.push(diffBornNestedRepo(nestedRoot, entry, nestedPrefix));
+      } else {
+        parts.push(...diffUnbornNestedRepo(nestedRoot, entry, nestedPrefix));
+      }
     } else {
-      files.push({ path: `${nestedEntry}${entry}`, sha: gitlinks.get(entry) });
+      const sha = gitlinks.get(entry);
+      parts.push(
+        sha
+          ? diffGitlinkAgainstEmpty(`${nestedPrefix}${entry}`, sha)
+          : diffUntrackedFileAgainstEmpty(nestedRoot, entry, nestedPrefix),
+      );
     }
   }
-  return files;
+  return parts;
+}
+
+function diffBornNestedRepo(repoRoot: string, nestedEntry: string, prefix: string): string {
+  const nestedRoot = resolve(repoRoot, nestedEntry);
+  const nestedPrefix = `${prefix}${nestedEntry}`;
+  const trackedDiff = reRootRenameLines(
+    runDiffSync([...diffArgs({ prefix: nestedPrefix }), 'HEAD'], gitDiffOptions(nestedRoot), 'Unstaged'),
+    nestedPrefix,
+  );
+  const untrackedDiff = getUntrackedDiff(nestedRoot, nestedRoot, nestedPrefix);
+  return joinDiffParts([trackedDiff, untrackedDiff].filter((part) => part.trim().length > 0));
 }
 
 function diffGitlinkAgainstEmpty(file: string, sha: string): string {
@@ -461,10 +537,19 @@ function diffGitlinkAgainstEmpty(file: string, sha: string): string {
   ].join('\n');
 }
 
-function diffUntrackedFileAgainstEmpty(repoRoot: string, file: string): string {
+function diffUntrackedFileAgainstEmpty(repoRoot: string, file: string, prefix: string): string {
   const result = spawnSync(
     getGitExecutable(),
-    withDiffRendering(['diff', '--no-index', '--no-color', '--no-ext-diff', '--', '/dev/null', file]),
+    withDiffRendering([
+      'diff',
+      '--no-index',
+      '--no-color',
+      '--no-ext-diff',
+      ...prefixArgs(prefix),
+      '--',
+      '/dev/null',
+      file,
+    ]),
     { ...gitDiffOptions(repoRoot), encoding: 'utf-8', stdio: 'pipe' },
   );
   // `git diff --no-index` exits 1 when the files differ, which is the expected case here.
