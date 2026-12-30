@@ -85,18 +85,30 @@ async function runSuggest(args, fixture, input = '', { waitForPrompt } = {}) {
     child.stdin.end();
   };
   if (waitForPrompt) {
-    // Piped input sent before the prompt attaches its listeners can be lost (seen on Windows).
-    // Closing stdin before the prompt consumes the answer makes it read EOF and cancel (seen on Windows),
-    // so wait until the prompt renders its submitted answer before ending stdin.
-    let answered = false;
+    // Keys sent before the prompt attaches its listeners can be lost (seen on Windows), and Enter then
+    // submits the default ("No"). Send the keys, resend until the prompt re-renders (proof they were
+    // processed), then submit with Enter. Closing stdin early makes the prompt read EOF and cancel.
+    const keys = input.replace(/\n$/, '');
+    const renderCount = () => (stdout.match(new RegExp(waitForPrompt.source, 'g')) || []).length;
+    let stage = 0;
+    let baseline = 0;
+    let lastSent = 0;
     const interval = setInterval(() => {
-      if (!answered && waitForPrompt.test(stdout)) {
-        answered = true;
-        if (input) {
-          child.stdin.write(input);
+      const now = Date.now();
+      if (stage === 0 && renderCount() > 0) {
+        stage = 1;
+        baseline = renderCount();
+        lastSent = now;
+        if (keys) child.stdin.write(keys);
+      } else if (stage === 1) {
+        if (renderCount() > baseline) {
+          stage = 2;
+          child.stdin.write('\n');
+        } else if (keys && now - lastSent > 200) {
+          lastSent = now;
+          child.stdin.write(keys);
         }
-      }
-      if (answered && /Dry run: no LLM|Cancelled\./.test(stdout)) {
+      } else if (stage === 2 && /Dry run: no LLM|Cancelled\./.test(stdout)) {
         clearInterval(interval);
         child.stdin.end();
       }
