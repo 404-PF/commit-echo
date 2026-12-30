@@ -442,6 +442,7 @@ test('getUnstagedDiff keeps nested rename header quoting consistent when core.qu
     writeFileSync(join(innerRepoDir, 'café.txt'), 'content\n', 'utf-8');
     git(['add', 'café.txt'], innerRepoDir);
     git(['commit', '-m', 'add file'], innerRepoDir);
+    git(['config', 'diff.renames', 'true'], innerRepoDir);
     git(['config', 'core.quotePath', 'false'], innerRepoDir);
     git(['mv', 'café.txt', 'ümlaut.txt'], innerRepoDir);
 
