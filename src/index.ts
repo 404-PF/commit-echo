@@ -58,7 +58,7 @@ program.name('commit-echo');
 if (pkg?.version) {
   program.version(pkg.version);
 }
-const description = pkg === undefined ? '' : (pkg.description ?? 'LLM-powered Git commit message assistant');
+const description = pkg == null ? '' : (pkg.description ?? 'LLM-powered Git commit message assistant');
 program.description(description).addHelpText(
   'after',
   `
