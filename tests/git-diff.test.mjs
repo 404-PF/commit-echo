@@ -397,6 +397,36 @@ test('getUnstagedDiff includes staged and deeply nested files of an unborn embed
   }
 });
 
+test('getUnstagedDiff diffs committed nested repos under an unborn nested repo against their HEAD', () => {
+  const repoDir = initRepo();
+
+  try {
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    const nestedRepoDir = join(repoDir, 'nested');
+    const innerRepoDir = join(nestedRepoDir, 'inner');
+    mkdirSync(innerRepoDir, { recursive: true });
+    git(['init'], nestedRepoDir);
+    writeFileSync(join(nestedRepoDir, 'n.txt'), 'n content\n', 'utf-8');
+    git(['init'], innerRepoDir);
+    git(['config', 'user.name', 'Inner Test User'], innerRepoDir);
+    git(['config', 'user.email', 'inner-test@example.com'], innerRepoDir);
+    writeFileSync(join(innerRepoDir, 'c.txt'), 'committed content\n', 'utf-8');
+    git(['add', 'c.txt'], innerRepoDir);
+    git(['commit', '-m', 'inner commit'], innerRepoDir);
+    writeFileSync(join(innerRepoDir, 'u.txt'), 'untracked content\n', 'utf-8');
+
+    withCwd(repoDir, () => {
+      const result = getUnstagedDiff();
+
+      assert.ok(result.diff.includes('diff --git a/nested/inner/u.txt b/nested/inner/u.txt'));
+      assert.ok(!result.diff.includes('nested/inner/c.txt'));
+      assert.ok(!result.diff.includes('committed content'));
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test('getUnstagedDiff renders staged embedded repos inside an unborn nested repo as gitlinks', () => {
   const repoDir = initRepo();
 
