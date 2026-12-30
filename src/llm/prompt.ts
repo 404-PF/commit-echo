@@ -476,7 +476,7 @@ export function parseSuggestions(rawContent: string, count: number = 3): { messa
     listStyle: null,
     bulletIndent: null,
     lastNumberedIndex: lines.reduce((last, l, i) => (/^\d+[.)]\s+.*\S/.test(l) ? i : last), -1),
-    numberedCount: lines.filter((l) => /^\d+[.)]\s+.*\S/.test(l)).length,
+    numberedCount: lines.filter((l) => /^\d+[.)]\s+\S/.test(l)).length,
   };
 
   for (const [index, line] of lines.entries()) {
