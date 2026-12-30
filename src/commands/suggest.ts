@@ -13,8 +13,6 @@ import {
   getStagedDiff,
   createIndexSnapshot,
   getUnstagedDiff,
-  getBranchName,
-  getLastCommitMessage,
   commit,
   getCommitDiff,
   getHeadHash,
@@ -27,12 +25,17 @@ import {
   type MergeState,
 } from '../git/diff.js';
 
-import { generateSuggestions, generateSuggestionsStream, type SuggestionStreamEvent } from '../llm/client.js';
+import {
+  buildPromptMessages,
+  generateSuggestions,
+  generateSuggestionsStream,
+  type SuggestionStreamEvent,
+} from '../llm/client.js';
 
-import { NO_SUGGESTIONS_ERROR, resolvePrompts, toSuggestions, truncateDiff } from '../llm/prompt.js';
+import { NO_SUGGESTIONS_ERROR, toSuggestions, truncateDiff } from '../llm/prompt.js';
 import { createModelOutputSanitizer } from '../utils/sanitize.js';
 
-import { buildProfile, formatProfile, recordCommitInHistory } from '../history/store.js';
+import { buildProfile, recordCommitInHistory } from '../history/store.js';
 
 import { loadConfigOrReport, requireApiKeyOrReport } from './preflight.js';
 
@@ -441,17 +444,9 @@ async function printDryRunPreview(
   profile: StyleProfile,
   config: Config,
 ): Promise<boolean> {
-  const vars = {
-    diff: preview.diff,
-    profile: formatProfile(profile),
-    branch: getBranchName(),
-    message: getLastCommitMessage(),
-  };
-
-  let sysPrompt = '';
-  let usrPrompt = '';
+  let built: Awaited<ReturnType<typeof buildPromptMessages>>;
   try {
-    [sysPrompt, usrPrompt] = await resolvePrompts(profile, vars, config);
+    built = await buildPromptMessages(config, profile, preview.diff);
   } catch (err) {
     outro(pc.red(`Failed to load template: ${getErrorMessage(err)}`));
     return false;
@@ -460,9 +455,9 @@ async function printDryRunPreview(
   console.log(
     formatDryRunOutput(
       preview.diff,
-      vars.profile,
-      sysPrompt,
-      usrPrompt,
+      built.vars.profile,
+      built.systemPrompt,
+      built.userPrompt,
       preview.info.wasTruncated ? preview.info : undefined,
     ),
   );
