@@ -18,6 +18,7 @@ import {
   commit,
   getCommitDiff,
   getHeadHash,
+  headRestoreArgs,
   rollbackHead,
   snapshotMergeState,
   isSameDiff,
@@ -184,9 +185,10 @@ export function commitVerifiedStagedDiff(
           const recovery =
             headReadable && previousHead !== undefined && currentHead === previousHead
               ? `HEAD was already restored to the previous commit; restore the merge state manually.${mergeRestore}`
-              : `the commit at ${newHead} may still be in HEAD. Reset it manually with: \`${
-                  previousHead ? `git update-ref HEAD ${previousHead} ${newHead}` : `git update-ref -d HEAD ${newHead}`
-                }\`.${mergeRestore}`;
+              : `the commit at ${newHead} may still be in HEAD. Reset it manually with: \`git ${headRestoreArgs(
+                  newHead,
+                  previousHead,
+                ).join(' ')}\`.${mergeRestore}`;
           throw new Error(
             `${getErrorMessage(err, 'Unknown error')} Rollback also failed (${getErrorMessage(rollbackErr, 'Unknown error')}): ${recovery}`,
           );
