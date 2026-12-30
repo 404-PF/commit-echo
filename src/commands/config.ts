@@ -5,11 +5,11 @@ import {
   BASE_URL_ENV_VAR,
   configExists,
   envValue,
-  getBaseUrlError,
   loadConfig,
   loadRawConfigForUpdate,
   NO_CONFIG_JSON_ERROR,
   NO_CONFIG_MESSAGE,
+  normalizeBaseUrl,
   parsePositiveInteger,
   saveConfig,
   withConfigDefaults,
@@ -18,7 +18,6 @@ import { assertKnownProvider, CUSTOM_PROVIDER_KEY, getProviderInfo } from '../pr
 import type { Config } from '../types.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { inspectTemplatePath } from '../llm/prompt.js';
-import { trimTrailingSlashes } from '../utils/url.js';
 
 type ConfigCommandOptions = {
   json?: boolean;
@@ -87,13 +86,7 @@ const CONFIG_SET_PARSERS: { [K in ConfigSetKey]: (rawValue: string) => ConfigSet
     return rawValue as ConfigSetValueMap['provider'];
   },
   model: (rawValue) => rawValue as ConfigSetValueMap['model'],
-  baseUrl: emptyAsUnset((rawValue) => {
-    const baseUrlError = getBaseUrlError(rawValue);
-    if (baseUrlError) {
-      throw new Error(baseUrlError);
-    }
-    return trimTrailingSlashes(new URL(rawValue).toString());
-  }),
+  baseUrl: emptyAsUnset(normalizeBaseUrl),
   apiKey: (rawValue) => rawValue as ConfigSetValueMap['apiKey'],
   historySize: positiveIntegerParser('historySize') as (rawValue: string) => ConfigSetValueMap['historySize'],
   maxDiffSize: positiveIntegerParser('maxDiffSize') as (rawValue: string) => ConfigSetValueMap['maxDiffSize'],
