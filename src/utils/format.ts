@@ -4,7 +4,8 @@ import type { Suggestion } from '../types.js';
 const LABEL_MAX_CHARS = 60;
 
 export function truncateLabel(text: string): string {
-  return text.length > LABEL_MAX_CHARS ? text.slice(0, LABEL_MAX_CHARS - 3) + '...' : text;
+  const chars = Array.from(text);
+  return chars.length > LABEL_MAX_CHARS ? chars.slice(0, LABEL_MAX_CHARS - 3).join('') + '...' : text;
 }
 
 export function buildSuggestionChoices(suggestions: Suggestion[]): { value: number; label: string }[] {
