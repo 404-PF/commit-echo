@@ -24,10 +24,6 @@ type StringConfigField = (typeof STRING_CONFIG_FIELDS)[number];
 
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-/**
- * Returns an error message if `value` is not an acceptable base URL, otherwise `undefined`.
- * API keys are sent to the base URL, so plain `http://` is only allowed for loopback hosts (e.g. local Ollama).
- */
 function parseBaseUrl(value: string): { url?: URL; error?: string } {
   let url: URL;
   try {
@@ -40,6 +36,10 @@ function parseBaseUrl(value: string): { url?: URL; error?: string } {
   return { error: 'baseUrl must use https:// (http:// is only allowed for localhost or 127.0.0.1).' };
 }
 
+/**
+ * Returns an error message if `value` is not an acceptable base URL, otherwise `undefined`.
+ * API keys are sent to the base URL, so plain `http://` is only allowed for loopback hosts (e.g. local Ollama).
+ */
 export function getBaseUrlError(value: string): string | undefined {
   return parseBaseUrl(value).error;
 }
@@ -49,7 +49,9 @@ function parseBaseUrlOrThrow(value: string, prefix: string): string {
   if (!url) {
     throw new Error(`${prefix}${error}`);
   }
-  return trimTrailingSlashes(url.toString());
+  const serialized = url.toString();
+  const suffix = `${url.search}${url.hash}`;
+  return `${trimTrailingSlashes(serialized.slice(0, serialized.length - suffix.length))}${suffix}`;
 }
 
 /** Validates a base URL and returns its normalized form without trailing slashes. Throws if invalid. */
