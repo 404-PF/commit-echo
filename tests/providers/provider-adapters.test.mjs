@@ -243,10 +243,14 @@ test('CohereProvider complete surfaces API errors with the response body', async
 test('CohereProvider fetchModels surfaces API errors', async (t) => {
   const provider = new CohereProvider();
 
-  mockFetch(t, async () => new Response('unauthorized', {
-    status: 401,
-    statusText: 'Unauthorized',
-  }));
+  mockFetch(
+    t,
+    async () =>
+      new Response('unauthorized', {
+        status: 401,
+        statusText: 'Unauthorized',
+      }),
+  );
 
   await assert.rejects(
     provider.fetchModels('https://cohere.example.com', 'test-key'),
@@ -417,16 +421,13 @@ test('OpenAICompatibleProvider complete surfaces 200 responses with an error and
 test('OpenAICompatibleProvider fetchModels returns an empty list for a successful empty catalogue response', async (t) => {
   const provider = new OpenAICompatibleProvider();
 
-  mockFetch(
-    t,
-    async (url) => {
-      assert.equal(url, 'https://openai.example.com/v1/models');
-      return new Response(JSON.stringify({ data: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    },
-  );
+  mockFetch(t, async (url) => {
+    assert.equal(url, 'https://openai.example.com/v1/models');
+    return new Response(JSON.stringify({ data: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
 
   assert.deepEqual(await provider.fetchModels('https://openai.example.com/v1', 'test-key'), []);
 });
@@ -606,6 +607,70 @@ test('AnthropicProvider fetchModels rejects when discovery is unavailable', asyn
     provider.fetchModels('https://anthropic.example.com/v1', 'test-key'),
     /Failed to fetch models \(404\): Not Found/,
   );
+});
+
+function anthropicModelPage(lastId, hasMore = true) {
+  return new Response(
+    JSON.stringify({ data: [{ type: 'model', id: `model-${lastId}` }], has_more: hasMore, last_id: lastId }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  );
+}
+
+test('AnthropicProvider fetchModels rejects when a page repeats its own cursor', async (t) => {
+  const provider = new AnthropicProvider();
+  let requests = 0;
+
+  mockFetch(t, async () => {
+    requests++;
+    return anthropicModelPage('same-cursor');
+  });
+
+  await assert.rejects(provider.fetchModels('https://anthropic.example.com/v1', 'test-key'), /Model pagination cycled/);
+  assert.equal(requests, 2);
+});
+
+test('AnthropicProvider fetchModels rejects when cursors alternate A to B to A', async (t) => {
+  const provider = new AnthropicProvider();
+  let requests = 0;
+
+  mockFetch(t, async () => {
+    requests++;
+    return anthropicModelPage(requests % 2 === 1 ? 'cursor-a' : 'cursor-b');
+  });
+
+  await assert.rejects(provider.fetchModels('https://anthropic.example.com/v1', 'test-key'), /Model pagination cycled/);
+  assert.equal(requests, 3);
+});
+
+test('AnthropicProvider fetchModels accepts completion on the 100th page', async (t) => {
+  const provider = new AnthropicProvider();
+  let requests = 0;
+
+  mockFetch(t, async () => {
+    requests++;
+    return anthropicModelPage(`cursor-${requests}`, requests < 100);
+  });
+
+  const models = await provider.fetchModels('https://anthropic.example.com/v1', 'test-key');
+
+  assert.equal(models.length, 100);
+  assert.equal(requests, 100);
+});
+
+test('AnthropicProvider fetchModels rejects after 100 pages with fresh cursors', async (t) => {
+  const provider = new AnthropicProvider();
+  let requests = 0;
+
+  mockFetch(t, async () => {
+    requests++;
+    return anthropicModelPage(`cursor-${requests}`);
+  });
+
+  await assert.rejects(
+    provider.fetchModels('https://anthropic.example.com/v1', 'test-key'),
+    /exceeded the maximum page count/,
+  );
+  assert.equal(requests, 100);
 });
 
 test('OpenAICompatibleProvider complete rejects responses truncated at the token limit', async (t) => {
