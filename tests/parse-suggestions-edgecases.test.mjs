@@ -68,6 +68,15 @@ test('parses mixed numbered and bulleted items', () => {
   assert.equal(result[2].message, 'refactor: extract auth middleware');
 });
 
+test('does not promote trailing bullet notes after a multi-item numbered list', () => {
+  const result = parseSuggestions('1. feat: add a\n2. fix: b\n- Note: these are examples');
+  assert.deepEqual(
+    result.map((r) => r.message),
+    ['feat: add a', 'fix: b'],
+  );
+  assert.equal(result[1].body, 'Note: these are examples');
+});
+
 // ── Optional body paragraphs ─────────────────────────────────────────────────
 
 test('attaches body text to a bulleted suggestion', () => {

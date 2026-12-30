@@ -436,6 +436,7 @@ interface ListLineState {
   listStyle: ListStyle | null;
   bulletIndent: string | null;
   lastNumberedIndex: number;
+  numberedCount: number;
 }
 
 function classifyListLine(
@@ -446,8 +447,9 @@ function classifyListLine(
   // Keep numberedMatch and top-level bulletMatch as suggestions while using listStyle/bulletIndent to leave nested bullets in the current body.
   const numberedMatch = line.match(/^\d+[.)]\s+(.*\S.*)/);
   const bulletMatch = line.match(/^(\s*)[-*]\s+(.*\S.*)/);
-  // Bullets followed by a later numbered item are part of a numbered suggestion's body.
-  const bulletsArePromotable = state.listStyle !== 'numbered' || index > state.lastNumberedIndex;
+  // Bullets followed by a later numbered item are part of a numbered suggestion's body. Trailing bullets only become suggestions when the numbered list has a single item; otherwise they are notes after a numbered list.
+  const bulletsArePromotable =
+    state.listStyle !== 'numbered' || (index > state.lastNumberedIndex && state.numberedCount <= 1);
   const isTopLevelBullet =
     bulletMatch &&
     (bulletMatch[1] === ''
@@ -474,6 +476,7 @@ export function parseSuggestions(rawContent: string, count: number = 3): { messa
     listStyle: null,
     bulletIndent: null,
     lastNumberedIndex: lines.reduce((last, l, i) => (/^\d+[.)]\s+.*\S/.test(l) ? i : last), -1),
+    numberedCount: lines.filter((l) => /^\d+[.)]\s+\S/.test(l)).length,
   };
 
   for (const [index, line] of lines.entries()) {
