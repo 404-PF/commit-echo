@@ -12,6 +12,8 @@ import {
 import { MAX_SSE_LINE_LENGTH, parseAnthropicSseLine, streamSseResponse } from './sse.js';
 import { buildEndpoint } from '../utils/url.js';
 
+const MAX_MODEL_PAGES = 100;
+
 function buildAnthropicHeaders(apiKey: string): Record<string, string> {
   return {
     'Content-Type': 'application/json',
@@ -107,9 +109,14 @@ export class AnthropicProvider implements Provider {
 
   async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
     const ids: string[] = [];
+    const seenCursors = new Set<string>();
     let afterId: string | undefined;
+    let pages = 0;
 
     do {
+      if (++pages > MAX_MODEL_PAGES) {
+        throw new Error('Model pagination exceeded the maximum page count when fetching models');
+      }
       const query = new URLSearchParams({ limit: '1000' });
       if (afterId) query.set('after_id', afterId);
 
@@ -125,8 +132,11 @@ export class AnthropicProvider implements Provider {
 
       ids.push(...data.data.filter((m) => !m.type || m.type === 'model').map((m) => m.id));
       const nextAfterId = data.has_more && data.last_id ? data.last_id : undefined;
-      if (nextAfterId && nextAfterId === afterId) {
-        throw new Error('Model pagination did not advance when fetching models');
+      if (nextAfterId) {
+        if (seenCursors.has(nextAfterId)) {
+          throw new Error('Model pagination cycled when fetching models');
+        }
+        seenCursors.add(nextAfterId);
       }
       afterId = nextAfterId;
     } while (afterId);
