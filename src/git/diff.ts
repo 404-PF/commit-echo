@@ -204,9 +204,9 @@ export async function checkGitRepoWithSignal(signal?: AbortSignal): Promise<void
   }
 }
 
-/** Pins diff rendering so user config (e.g. `diff.mnemonicPrefix`) cannot change the `a/`/`b/` headers. */
+/** Pins diff rendering so user config (e.g. `diff.mnemonicPrefix`, `core.quotePath`) cannot change header formatting. */
 function withDiffRendering(args: string[]): string[] {
-  return ['-c', 'diff.mnemonicPrefix=false', ...args];
+  return ['-c', 'diff.mnemonicPrefix=false', '-c', 'core.quotePath=true', ...args];
 }
 
 interface DiffArgsOptions {

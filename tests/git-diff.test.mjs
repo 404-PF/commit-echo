@@ -427,6 +427,39 @@ test('getUnstagedDiff diffs committed nested repos under an unborn nested repo a
   }
 });
 
+test('getUnstagedDiff keeps nested rename header quoting consistent when core.quotePath is disabled', () => {
+  const repoDir = initRepo();
+
+  try {
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    const nestedRepoDir = join(repoDir, 'nested');
+    const innerRepoDir = join(nestedRepoDir, 'inner');
+    mkdirSync(innerRepoDir, { recursive: true });
+    git(['init'], nestedRepoDir);
+    git(['init'], innerRepoDir);
+    git(['config', 'user.name', 'Inner Test User'], innerRepoDir);
+    git(['config', 'user.email', 'inner-test@example.com'], innerRepoDir);
+    writeFileSync(join(innerRepoDir, 'café.txt'), 'content\n', 'utf-8');
+    git(['add', 'café.txt'], innerRepoDir);
+    git(['commit', '-m', 'add file'], innerRepoDir);
+    git(['config', 'core.quotePath', 'false'], innerRepoDir);
+    git(['mv', 'café.txt', 'ümlaut.txt'], innerRepoDir);
+
+    withCwd(repoDir, () => {
+      const result = getUnstagedDiff();
+
+      assert.ok(
+        result.diff.includes('diff --git "a/nested/inner/caf\\303\\251.txt" "b/nested/inner/\\303\\274mlaut.txt"'),
+      );
+      assert.ok(result.diff.includes('rename from "nested/inner/caf\\303\\251.txt"'));
+      assert.ok(result.diff.includes('rename to "nested/inner/\\303\\274mlaut.txt"'));
+      assert.ok(!result.diff.includes('café'));
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test('getUnstagedDiff renders staged embedded repos inside an unborn nested repo as gitlinks', () => {
   const repoDir = initRepo();
 
