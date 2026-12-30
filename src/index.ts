@@ -41,11 +41,11 @@ async function runCliCommand(action: CliCommandAction, options: { json?: boolean
 }
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-let pkg: { version?: string; description?: string };
+let pkg: { version?: string; description?: string } | undefined;
 try {
   pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf-8'));
 } catch {
-  pkg = { version: '0.2.0', description: '' };
+  pkg = undefined;
 }
 
 const program = new Command();
@@ -54,13 +54,14 @@ program
   .option('--auto', 'Alias for --yes')
   .option('--no-color', 'Disable colored output');
 
-program
-  .name('commit-echo')
-  .version(pkg.version ?? '0.2.0')
-  .description(pkg.description ?? 'LLM-powered Git commit message assistant')
-  .addHelpText(
-    'after',
-    `
+program.name('commit-echo');
+if (pkg?.version) {
+  program.version(pkg.version);
+}
+const description = pkg == null ? '' : (pkg.description ?? 'LLM-powered Git commit message assistant');
+program.description(description).addHelpText(
+  'after',
+  `
 ${pc.dim('Examples:')}
   ${pc.cyan('commit-echo')}           Suggest and commit staged changes
   ${pc.cyan('commit-echo --yes')}       Auto-select and commit first suggestion
@@ -84,7 +85,7 @@ ${pc.dim('Custom prompt template variables:')}
     .join('\n')}
   ${pc.dim('Set systemPromptTemplate / userPromptTemplate in config.json')}
 `,
-  );
+);
 
 program
   .command('init')
@@ -185,7 +186,7 @@ program
   .description('Generate shell completion scripts for bash, zsh, fish, and powershell')
   .argument('[shell]', 'Target shell: bash, zsh, fish, or powershell')
   .action(async (shell?: string) => {
-    await runCliCommand(() => completionCommand(shell));
+    await runCliCommand(() => completionCommand(shell, { version: Boolean(pkg?.version) }));
   });
 
 const hookCommand = new Command('hook')

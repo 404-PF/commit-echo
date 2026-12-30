@@ -168,9 +168,9 @@ function joinContinuationLines(lines: string[]): string {
  * ------------------------------------------------------------------------- */
 
 /** Generates a bash completion script using `complete -F` with per-subcommand option cases. */
-function generateBashScript(): string {
+function generateBashScript(globalOptions: readonly SubcommandOption[]): string {
   const subcommandList = [...SUBCOMMAND_NAMES].join(' ');
-  const globalOpts = renderFlags(GLOBAL_OPTIONS);
+  const globalOpts = renderFlags(globalOptions);
 
   // Per-subcommand option cases for `merged_opts` (long + short forms).
   const optionCases = SUBCOMMANDS.filter((s) => s.options.length > 0)
@@ -274,14 +274,14 @@ complete -F _commit_echo commit-echo
  * ------------------------------------------------------------------------- */
 
 /** Generates a zsh completion script using `#compdef` and `_arguments` with subcommand dispatch. */
-function generateZshScript(): string {
+function generateZshScript(globalOptions: readonly SubcommandOption[]): string {
   // Subcommand list rendered as `name:description` pairs for `_describe`.
   const commands = SUBCOMMANDS.map((s) => `    '${s.name}:${zshEscape(s.description)}'`).join(' \\\n');
   // Global flags available before any subcommand. Zsh supports multiple specs
   // per option, so short and long forms can be listed together: `-y[...]:--yes`.
-  const globalArgs = GLOBAL_OPTIONS.flatMap((o) =>
-    allFlags(o).map((f) => `    '${f}[${zshEscape(o.description)}]'`),
-  ).join(' \\\n');
+  const globalArgs = globalOptions
+    .flatMap((o) => allFlags(o).map((f) => `    '${f}[${zshEscape(o.description)}]'`))
+    .join(' \\\n');
 
   // Per-subcommand _arguments block (emitted into the `args` state below).
   const subcommandBlocks = SUBCOMMANDS.map((s) => {
@@ -363,7 +363,7 @@ compdef _commit_echo commit-echo
  * ------------------------------------------------------------------------- */
 
 /** Generates a fish completion script using `complete -c` with helper functions for subcommands and options. */
-function generateFishScript(): string {
+function generateFishScript(globalOptions: readonly SubcommandOption[]): string {
   const subcommandList = joinContinuationLines(SUBCOMMANDS.map((s) => String.raw`    "${s.name}\t${s.description}"`));
 
   const optionCases = SUBCOMMANDS.map((s) => {
@@ -382,7 +382,7 @@ function generateFishScript(): string {
 ${joined}`;
   }).join('\n');
 
-  const globalFishOptsLines = GLOBAL_OPTIONS.flatMap((o) =>
+  const globalFishOptsLines = globalOptions.flatMap((o) =>
     allFlags(o).map((f) => String.raw`        "${f}\t${o.description}"`),
   );
   const globalFishOpts = joinContinuationLines(globalFishOptsLines);
@@ -502,7 +502,7 @@ function quoteList(items: readonly string[]): string {
 }
 
 /** Generates a PowerShell completion script using `Register-ArgumentCompleter`. */
-function generatePowerShellScript(): string {
+function generatePowerShellScript(globalOptions: readonly SubcommandOption[]): string {
   const subcommandNames = quoteList(SUBCOMMAND_NAMES);
   const shellNames = quoteList(VALID_SHELLS);
   const configKeys = quoteList(CONFIG_SET_KEYS);
@@ -511,9 +511,9 @@ function generatePowerShellScript(): string {
     (s) => `        '${s.name}' = '${powershellEscape(s.description)}'`,
   ).join('\n');
 
-  const globalOptions = GLOBAL_OPTIONS.flatMap((o) =>
-    allFlags(o).map((f) => `        '${f}' = '${powershellEscape(o.description)}'`),
-  ).join('\n');
+  const globalOptionLines = globalOptions
+    .flatMap((o) => allFlags(o).map((f) => `        '${f}' = '${powershellEscape(o.description)}'`))
+    .join('\n');
 
   const subcommandOptions = SUBCOMMANDS.map((s) => {
     const optionLines = s.options
@@ -550,7 +550,7 @@ ${subcommandDescriptions}
     }
 
     $globalOptions = @{
-${globalOptions}
+${globalOptionLines}
     }
 
     $subcommandOptions = @{
@@ -643,16 +643,16 @@ ${subcommandOptions}
 }
 
 /** Returns the completion script for the given shell. */
-function getCompletionScript(shell: SupportedShell): string {
+function getCompletionScript(shell: SupportedShell, globalOptions: readonly SubcommandOption[]): string {
   switch (shell) {
     case 'bash':
-      return generateBashScript();
+      return generateBashScript(globalOptions);
     case 'zsh':
-      return generateZshScript();
+      return generateZshScript(globalOptions);
     case 'fish':
-      return generateFishScript();
+      return generateFishScript(globalOptions);
     case 'powershell':
-      return generatePowerShellScript();
+      return generatePowerShellScript(globalOptions);
   }
 }
 
@@ -700,7 +700,7 @@ function printHelp(useColor: boolean): void {
 }
 
 /** The completion command action: outputs the requested shell script. */
-export function completionCommand(shell?: string): void {
+export function completionCommand(shell?: string, options: { version?: boolean } = {}): void {
   const useColor = shouldUseColor(process.argv);
   const colors = createColors(useColor);
 
@@ -718,5 +718,6 @@ export function completionCommand(shell?: string): void {
     return;
   }
 
-  process.stdout.write(getCompletionScript(normalized));
+  const globalOptions = options.version ? GLOBAL_OPTIONS : GLOBAL_OPTIONS.filter((o) => o.flag !== '--version');
+  process.stdout.write(getCompletionScript(normalized, globalOptions));
 }
