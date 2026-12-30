@@ -24,20 +24,39 @@ type StringConfigField = (typeof STRING_CONFIG_FIELDS)[number];
 
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+function parseBaseUrl(value: string): { url?: URL; error?: string } {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return { error: 'baseUrl must be a valid URL.' };
+  }
+  if (url.protocol === 'https:') return { url };
+  if (url.protocol === 'http:' && LOOPBACK_HOSTNAMES.has(url.hostname)) return { url };
+  return { error: 'baseUrl must use https:// (http:// is only allowed for localhost or 127.0.0.1).' };
+}
+
 /**
  * Returns an error message if `value` is not an acceptable base URL, otherwise `undefined`.
  * API keys are sent to the base URL, so plain `http://` is only allowed for loopback hosts (e.g. local Ollama).
  */
 export function getBaseUrlError(value: string): string | undefined {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return 'baseUrl must be a valid URL.';
+  return parseBaseUrl(value).error;
+}
+
+function parseBaseUrlOrThrow(value: string, prefix: string): string {
+  const { url, error } = parseBaseUrl(value);
+  if (!url) {
+    throw new Error(`${prefix}${error}`);
   }
-  if (url.protocol === 'https:') return undefined;
-  if (url.protocol === 'http:' && LOOPBACK_HOSTNAMES.has(url.hostname)) return undefined;
-  return 'baseUrl must use https:// (http:// is only allowed for localhost or 127.0.0.1).';
+  const serialized = url.toString();
+  const suffix = `${url.search}${url.hash}`;
+  return `${trimTrailingSlashes(serialized.slice(0, serialized.length - suffix.length))}${suffix}`;
+}
+
+/** Validates a base URL and returns its normalized form without trailing slashes. Throws if invalid. */
+export function normalizeBaseUrl(value: string): string {
+  return parseBaseUrlOrThrow(value, '');
 }
 
 const ENV_VARS = {
@@ -248,10 +267,7 @@ export function withConfigDefaults(raw: Partial<Config>): Config {
 }
 
 function validateBaseUrl(baseUrl: string, source: string): void {
-  const baseUrlError = getBaseUrlError(baseUrl);
-  if (baseUrlError) {
-    throw new Error(`${source} is invalid. ${baseUrlError}`);
-  }
+  parseBaseUrlOrThrow(baseUrl, `${source} is invalid. `);
 }
 
 /** Resolves the final config by layering `COMMIT_ECHO_*` env vars over parsed file values. */
