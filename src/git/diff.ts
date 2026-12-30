@@ -216,9 +216,63 @@ interface DiffArgsOptions {
   prefix?: string;
 }
 
-// `prefix` is the path of the diffed repo relative to the outermost repo; Git applies it to every header, quoting included.
+// `prefix` is the path of the diffed repo relative to the outermost repo; Git applies it to the diff headers.
 function prefixArgs(prefix: string): string[] {
-  return prefix ? ['--no-renames', `--src-prefix=a/${prefix}`, `--dst-prefix=b/${prefix}`] : [];
+  return prefix ? [`--src-prefix=a/${prefix}`, `--dst-prefix=b/${prefix}`] : [];
+}
+
+const C_UNESCAPES: Record<number, number> = { 0x61: 7, 0x62: 8, 0x74: 9, 0x6e: 10, 0x76: 11, 0x66: 12, 0x72: 13 };
+const C_ESCAPE_LETTERS: Record<number, string> = {
+  7: 'a',
+  8: 'b',
+  9: 't',
+  10: 'n',
+  11: 'v',
+  12: 'f',
+  13: 'r',
+  34: '"',
+  92: '\\',
+};
+
+function unquoteCPath(path: string): Buffer {
+  const raw = Buffer.from(path, 'utf8');
+  if (raw[0] !== 0x22) return raw;
+  const out: number[] = [];
+  for (let i = 1; i < raw.length - 1; i++) {
+    if (raw[i] !== 0x5c) {
+      out.push(raw[i]);
+      continue;
+    }
+    const next = raw[++i];
+    if (next >= 0x30 && next <= 0x37) {
+      out.push(parseInt(raw.subarray(i, i + 3).toString('latin1'), 8));
+      i += 2;
+    } else {
+      out.push(C_UNESCAPES[next] ?? next);
+    }
+  }
+  return Buffer.from(out);
+}
+
+function quoteCPath(bytes: Buffer): string {
+  const needsQuoting = bytes.some((b) => b < 0x20 || b === 0x22 || b === 0x5c || b >= 0x7f);
+  if (!needsQuoting) return bytes.toString('utf8');
+  let quoted = '"';
+  for (const b of bytes) {
+    if (C_ESCAPE_LETTERS[b]) quoted += '\\' + C_ESCAPE_LETTERS[b];
+    else if (b < 0x20 || b >= 0x7f) quoted += '\\' + b.toString(8).padStart(3, '0');
+    else quoted += String.fromCharCode(b);
+  }
+  return quoted + '"';
+}
+
+// Git applies --src-prefix/--dst-prefix to `diff --git` and `---`/`+++` headers but not to rename/copy path lines.
+function reRootRenameLines(diff: string, prefix: string): string {
+  if (!prefix) return diff;
+  return diff.replace(
+    /^((?:rename|copy) (?:from|to) )(.*)$/gm,
+    (_, label: string, path: string) => label + quoteCPath(Buffer.concat([Buffer.from(prefix), unquoteCPath(path)])),
+  );
 }
 
 function diffArgs({ cached = false, globalArgs = [], pathspecs, prefix = '' }: DiffArgsOptions = {}): string[] {
@@ -462,10 +516,9 @@ function diffUnbornNestedRepo(repoRoot: string, nestedEntry: string, prefix: str
 function diffBornNestedRepo(repoRoot: string, nestedEntry: string, prefix: string): string {
   const nestedRoot = resolve(repoRoot, nestedEntry);
   const nestedPrefix = `${prefix}${nestedEntry}`;
-  const trackedDiff = runDiffSync(
-    [...diffArgs({ prefix: nestedPrefix }), 'HEAD'],
-    gitDiffOptions(nestedRoot),
-    'Unstaged',
+  const trackedDiff = reRootRenameLines(
+    runDiffSync([...diffArgs({ prefix: nestedPrefix }), 'HEAD'], gitDiffOptions(nestedRoot), 'Unstaged'),
+    nestedPrefix,
   );
   const untrackedDiff = getUntrackedDiff(nestedRoot, nestedRoot, nestedPrefix);
   return joinDiffParts([trackedDiff, untrackedDiff].filter((part) => part.trim().length > 0));
