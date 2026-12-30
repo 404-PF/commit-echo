@@ -14,7 +14,7 @@ import {
   completeStream,
   getProviderInfo,
 } from '../providers/index.js';
-import { resolvePrompts, toSuggestions, NO_SUGGESTIONS_ERROR, truncateDiff } from './prompt.js';
+import { resolvePrompts, toSuggestions, NO_SUGGESTIONS_ERROR, truncateDiff, type TemplateVars } from './prompt.js';
 import { buildProfile, formatProfile } from '../history/store.js';
 import { getBranchName, getLastCommitMessage } from '../git/diff.js';
 import { DEFAULT_CHAT_MAX_TOKENS, DEFAULT_CHAT_TEMPERATURE } from '../providers/request.js';
@@ -104,18 +104,7 @@ async function prepareSuggestionRequest(
 
   const { diff: truncatedDiff, info: truncation } = truncateDiff(diff, config.maxDiffSize);
 
-  const branch = getBranchName(cwdParam);
-  const profileStr = formatProfile(profile);
-  const message = getLastCommitMessage(cwdParam);
-
-  const vars = {
-    diff: truncatedDiff,
-    profile: profileStr,
-    branch,
-    message,
-  };
-
-  const [systemPrompt, userPrompt] = await resolvePrompts(profile, vars, config);
+  const { systemPrompt, userPrompt } = await buildPromptMessages(config, profile, truncatedDiff, cwdParam);
 
   assertModelConfigured(config);
   const apiKey = apiKeyParam ?? assertApiKeyAvailable(config);
@@ -129,6 +118,23 @@ async function prepareSuggestionRequest(
     ],
     apiKey,
   };
+}
+
+export async function buildPromptMessages(
+  config: Config,
+  profile: StyleProfile,
+  diff: string,
+  cwd: string = process.cwd(),
+): Promise<{ systemPrompt: string; userPrompt: string; vars: TemplateVars }> {
+  const vars: TemplateVars = {
+    diff,
+    profile: formatProfile(profile),
+    branch: getBranchName(cwd),
+    message: getLastCommitMessage(cwd),
+  };
+
+  const [systemPrompt, userPrompt] = await resolvePrompts(profile, vars, config);
+  return { systemPrompt, userPrompt, vars };
 }
 
 export async function generateSuggestions(
