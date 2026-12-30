@@ -62,7 +62,7 @@ async function setupFixture(t, prefix) {
   return { repo, env };
 }
 
-async function runSuggest(args, fixture, input = '', { waitForPrompt } = {}) {
+async function runSuggest(args, fixture, input = '') {
   const child = spawn(process.execPath, [join(process.cwd(), 'dist/index.js'), 'suggest', ...args], {
     cwd: fixture.repo,
     env: fixture.env,
@@ -84,39 +84,7 @@ async function runSuggest(args, fixture, input = '', { waitForPrompt } = {}) {
     }
     child.stdin.end();
   };
-  if (waitForPrompt) {
-    // Keys sent before the prompt attaches its listeners can be lost (seen on Windows), and Enter then
-    // submits the default ("No"). Send the keys, resend until the prompt re-renders (proof they were
-    // processed), then submit with Enter. Closing stdin early makes the prompt read EOF and cancel.
-    const keys = input.replace(/\n$/, '');
-    const renderCount = () => (stdout.match(new RegExp(waitForPrompt.source, 'g')) || []).length;
-    let stage = 0;
-    let baseline = 0;
-    let lastSent = 0;
-    const interval = setInterval(() => {
-      const now = Date.now();
-      if (stage === 0 && renderCount() > 0) {
-        stage = 1;
-        baseline = renderCount();
-        lastSent = now;
-        if (keys) child.stdin.write(keys);
-      } else if (stage === 1) {
-        if (renderCount() > baseline) {
-          stage = 2;
-          child.stdin.write('\n');
-        } else if (keys && now - lastSent > 200) {
-          lastSent = now;
-          child.stdin.write(keys);
-        }
-      } else if (stage === 2 && /Dry run: no LLM|Cancelled\./.test(stdout)) {
-        clearInterval(interval);
-        child.stdin.end();
-      }
-    }, 10);
-    child.on('exit', () => clearInterval(interval));
-  } else {
-    answer();
-  }
+  answer();
 
   const result = await onceExit(child);
   return { ...result, stdout, stderr };
@@ -146,23 +114,44 @@ test('suggest --commit does not offer unstaged changes it cannot commit', async 
   assert.equal(result.stderr.replace(/warning:.*CRLF.*\n/g, ''), '');
 });
 
-test(
-  'suggest --commit --dry-run previews unstaged changes after confirmation',
-  // The confirm prompt does not render over piped stdin on Windows; the failure is swallowed and reported as cancel.
-  { skip: process.platform === 'win32' },
-  async (t) => {
-    const fixture = await setupFixture(t, 'commit-echo-unstaged-commit-dry-preview-');
-    const result = await runSuggest(['--commit', '--dry-run'], fixture, 'y\n', {
-      waitForPrompt: /Use unstaged changes for suggestions\?/,
-    });
+test('suggest --commit --dry-run previews unstaged changes after confirmation', async (t) => {
+  const fixture = await setupFixture(t, 'commit-echo-unstaged-commit-dry-preview-');
+  // Inject the prompt answer directly: piping stdin to clack's confirm is unreliable on Windows.
+  const suggestModuleUrl = new URL('../../dist/commands/suggest.js', import.meta.url).href;
+  const script = `
+import { suggestCommand } from ${JSON.stringify(suggestModuleUrl)};
 
-    assert.equal(result.code, 0);
-    assert.match(result.stdout, /Dry run: no LLM API call will be made\./);
-    assert.match(result.stdout, /unstaged update/);
-    assert.doesNotMatch(result.stdout, /No staged changes found\. Stage changes/);
-    assert.equal(result.stderr.replace(/warning:.*CRLF.*\n/g, ''), '');
+const prompts = {
+  async confirm({ message }) {
+    if (message === 'No staged changes found. Use unstaged changes for suggestions?') return true;
+    throw new Error('Unexpected confirmation prompt: ' + message);
   },
-);
+};
+
+await suggestCommand({ commit: true, dryRun: true }, prompts);
+`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: fixture.repo,
+    env: fixture.env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (chunk) => {
+    stdout += chunk.toString();
+  });
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk.toString();
+  });
+  const { code } = await onceExit(child);
+
+  assert.equal(code, 0);
+  assert.match(stdout, /Dry run: no LLM API call will be made\./);
+  assert.match(stdout, /unstaged update/);
+  assert.doesNotMatch(stdout, /No staged changes found\. Stage changes/);
+  // Ignore Git CRLF warnings on Windows
+  assert.equal(stderr.replace(/warning:.*CRLF.*\n/g, ''), '');
+});
 
 test('suggest --commit --yes --dry-run refuses unstaged changes it cannot commit', async (t) => {
   const fixture = await setupFixture(t, 'commit-echo-unstaged-commit-yes-dry-');
