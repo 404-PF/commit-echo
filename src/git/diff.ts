@@ -586,6 +586,10 @@ export function snapshotMergeState(cwd = process.cwd()): MergeState {
     .map((path) => ({ path, content: readFileSync(path, 'utf-8') }));
 }
 
+export function headRestoreArgs(newHash: string, previousHash: string | undefined): string[] {
+  return previousHash ? ['update-ref', 'HEAD', previousHash, newHash] : ['update-ref', '-d', 'HEAD', newHash];
+}
+
 /**
  * Moves HEAD back from `newHash` to `previousHash` (or unborn when undefined), only if it still points at `newHash`,
  * then restores any merge metadata captured before the commit.
@@ -596,8 +600,7 @@ export function rollbackHead(
   cwd = process.cwd(),
   mergeState: MergeState = [],
 ): void {
-  const args = previousHash ? ['update-ref', 'HEAD', previousHash, newHash] : ['update-ref', '-d', 'HEAD', newHash];
-  runGitSync(args, { cwd, env: getGitEnv() });
+  runGitSync(headRestoreArgs(newHash, previousHash), { cwd, env: getGitEnv() });
   for (const { path, content } of mergeState) {
     writeFileSync(path, content, 'utf-8');
   }
