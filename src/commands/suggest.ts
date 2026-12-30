@@ -133,6 +133,41 @@ function describeMergeStateRestore(mergeState: MergeState): string {
   return ` Then restore the merge metadata by writing each file's contents (JSON-encoded; decode before writing): ${files}.`;
 }
 
+function describeRollbackFailure({
+  err,
+  rollbackErr,
+  repoPath,
+  previousHead,
+  newHead,
+  mergeState,
+}: {
+  err: unknown;
+  rollbackErr: unknown;
+  repoPath: string;
+  previousHead: string | undefined;
+  newHead: string;
+  mergeState: MergeState;
+}): Error {
+  let currentHead: string | undefined;
+  let headReadable = true;
+  try {
+    currentHead = getHeadHash(repoPath);
+  } catch {
+    headReadable = false;
+  }
+  const mergeRestore = describeMergeStateRestore(mergeState);
+  const recovery =
+    headReadable && previousHead !== undefined && currentHead === previousHead
+      ? `HEAD was already restored to the previous commit; restore the merge state manually.${mergeRestore}`
+      : `the commit at ${newHead} may still be in HEAD. Reset it manually with: \`git ${headRestoreArgs(
+          newHead,
+          previousHead,
+        ).join(' ')}\`.${mergeRestore}`;
+  return new Error(
+    `${getErrorMessage(err, 'Unknown error')} Rollback also failed (${getErrorMessage(rollbackErr, 'Unknown error')}): ${recovery}`,
+  );
+}
+
 /**
  * Commit the staged changes only if they still match the analyzed diff. Pre-commit hooks can
  * modify the index, so the committed content is re-verified and HEAD is rolled back on mismatch.
@@ -174,24 +209,7 @@ export function commitVerifiedStagedDiff(
         try {
           rollbackHead(newHead, previousHead, repoPath, mergeState);
         } catch (rollbackErr) {
-          let currentHead: string | undefined;
-          let headReadable = true;
-          try {
-            currentHead = getHeadHash(repoPath);
-          } catch {
-            headReadable = false;
-          }
-          const mergeRestore = describeMergeStateRestore(mergeState);
-          const recovery =
-            headReadable && previousHead !== undefined && currentHead === previousHead
-              ? `HEAD was already restored to the previous commit; restore the merge state manually.${mergeRestore}`
-              : `the commit at ${newHead} may still be in HEAD. Reset it manually with: \`git ${headRestoreArgs(
-                  newHead,
-                  previousHead,
-                ).join(' ')}\`.${mergeRestore}`;
-          throw new Error(
-            `${getErrorMessage(err, 'Unknown error')} Rollback also failed (${getErrorMessage(rollbackErr, 'Unknown error')}): ${recovery}`,
-          );
+          throw describeRollbackFailure({ err, rollbackErr, repoPath, previousHead, newHead, mergeState });
         }
       }
       throw err;
