@@ -157,42 +157,6 @@ export async function fetchWithTimeout(
   }
 }
 
-export async function postJsonWithTimeout(
-  url: string,
-  headers: Record<string, string>,
-  body: unknown,
-  options: {
-    label: string;
-    responseLabel: string;
-    errorPrefix: string;
-    controller: AbortController;
-    signal?: AbortSignal;
-  },
-): Promise<Response> {
-  const response = await fetchWithTimeout(
-    url,
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    },
-    {
-      label: options.label,
-      controller: options.controller,
-      signal: options.signal,
-    },
-  );
-
-  if (!response.ok) {
-    const errorBody = sanitizeModelOutput(
-      await readErrorBodyWithTimeout(response, options.controller, options.responseLabel),
-    ).trim();
-    throw new Error(`${options.errorPrefix} (${response.status}): ${errorBody || response.statusText}`);
-  }
-
-  return response;
-}
-
 export async function postProviderChatRequest(options: {
   url: string;
   headers: Record<string, string>;
@@ -203,13 +167,27 @@ export async function postProviderChatRequest(options: {
   signal?: AbortSignal;
 }): Promise<{ response: Response; controller: AbortController }> {
   const controller = new AbortController();
-  const response = await postJsonWithTimeout(options.url, options.headers, options.body, {
-    label: options.label,
-    responseLabel: options.responseLabel,
-    errorPrefix: options.errorPrefix,
-    controller,
-    signal: options.signal,
-  });
+  const response = await fetchWithTimeout(
+    options.url,
+    {
+      method: 'POST',
+      headers: options.headers,
+      body: JSON.stringify(options.body),
+    },
+    {
+      label: options.label,
+      controller,
+      signal: options.signal,
+    },
+  );
+
+  if (!response.ok) {
+    const errorBody = sanitizeModelOutput(
+      await readErrorBodyWithTimeout(response, controller, options.responseLabel),
+    ).trim();
+    throw new Error(`${options.errorPrefix} (${response.status}): ${errorBody || response.statusText}`);
+  }
+
   return { response, controller };
 }
 

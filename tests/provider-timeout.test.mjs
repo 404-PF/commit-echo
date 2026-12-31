@@ -1,23 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { fetchWithTimeout, postJsonWithTimeout } from '../dist/providers/request.js';
+import { fetchWithTimeout, postProviderChatRequest } from '../dist/providers/request.js';
 
 async function errorFromResponse(body, status = 400) {
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => new Response(body, { status, statusText: 'Bad Request' });
-    await postJsonWithTimeout(
-      'https://example.invalid/v1',
-      {},
-      {},
-      {
-        label: 'Provider request',
-        responseLabel: 'Provider response',
-        errorPrefix: 'Provider error',
-        controller: new AbortController(),
-      },
-    );
+    await postProviderChatRequest({
+      url: 'https://example.invalid/v1',
+      headers: {},
+      body: {},
+      label: 'Provider request',
+      responseLabel: 'Provider response',
+      errorPrefix: 'Provider error',
+    });
   } catch (error) {
     return error.message;
   } finally {
@@ -43,17 +40,14 @@ test('stops reading provider error bodies once the byte cap is reached', async (
   try {
     globalThis.fetch = async () => new Response(endless, { status: 500, statusText: 'Server Error' });
     await assert.rejects(
-      postJsonWithTimeout(
-        'https://example.invalid/v1',
-        {},
-        {},
-        {
-          label: 'Provider request',
-          responseLabel: 'Provider response',
-          errorPrefix: 'Provider error',
-          controller: new AbortController(),
-        },
-      ),
+      postProviderChatRequest({
+        url: 'https://example.invalid/v1',
+        headers: {},
+        body: {},
+        label: 'Provider request',
+        responseLabel: 'Provider response',
+        errorPrefix: 'Provider error',
+      }),
       (error) => error.message === `Provider error (500): ${'x'.repeat(4096)}`,
     );
   } finally {
