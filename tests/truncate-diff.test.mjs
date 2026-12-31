@@ -177,6 +177,21 @@ test('reports correct original and truncated sizes', () => {
   assert.ok(info.truncatedSize > 0);
 });
 
+test('never emits output longer than maxSize, even when the marker cannot fit', () => {
+  for (let limit = 1; limit <= 40; limit++) {
+    const { diff, info } = truncateDiff(FILE_A + '\n' + FILE_B, limit);
+    assert.ok(diff.length <= limit, `limit ${limit}: got ${diff.length}`);
+    assert.equal(info.truncatedSize, diff.length);
+  }
+});
+
+test('keeps a truncation marker in the output when the limit is too small for content', () => {
+  const { diff, info } = truncateDiff(FILE_A + '\n' + FILE_B, 20);
+  assert.equal(info.wasTruncated, true);
+  assert.ok(diff.length <= 20);
+  assert.ok(diff.includes('[...'));
+});
+
 test('returns wasTruncated:false with zero filesTruncated when under limit', () => {
   const { info } = truncateDiff(FILE_A, FILE_A.length + 1000);
   assert.equal(info.wasTruncated, false);
