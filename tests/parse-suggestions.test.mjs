@@ -138,3 +138,43 @@ test('keeps indented numbered body lines inside the current suggestion', () => {
     },
   ]);
 });
+
+test('parseSuggestions accepts bold-numbered lists', () => {
+  const result = parseSuggestions('**1.** feat: a\n**2)** fix: b');
+  assert.deepEqual(
+    result.map((s) => s.message),
+    ['feat: a', 'fix: b'],
+  );
+});
+
+test('parseSuggestions accepts underscore-bold numbered lists', () => {
+  const result = parseSuggestions('__1.__ feat: a\n__2)__ fix: b');
+  assert.deepEqual(
+    result.map((s) => s.message),
+    ['feat: a', 'fix: b'],
+  );
+});
+
+test('parseSuggestions strips fully wrapping bold, underscore, and backtick markup from subjects', () => {
+  const result = parseSuggestions('1. **feat: a**\n2. `fix: b`\n3. __docs: c__\n4. **feat: d** and **e**', 4);
+  assert.deepEqual(
+    result.map((s) => s.message),
+    ['feat: a', 'fix: b', 'docs: c', '**feat: d** and **e**'],
+  );
+});
+
+test('parseSuggestions keeps literal underscores and asterisks inside fully wrapped subjects', () => {
+  const result = parseSuggestions('1. __fix: update user_id__\n2. **fix: support * wildcard**', 2);
+  assert.deepEqual(
+    result.map((s) => s.message),
+    ['fix: update user_id', 'fix: support * wildcard'],
+  );
+});
+
+test('parseSuggestions drops items whose subject is empty after unwrapping', () => {
+  assert.deepEqual(parseSuggestions('1. ` `\n2. feat: real'), [{ message: 'feat: real', body: undefined }]);
+  assert.deepEqual(parseSuggestions('1. ** **\n2. __ __\n3. feat: real'), [{ message: 'feat: real', body: undefined }]);
+  assert.deepEqual(parseSuggestions('1. ****\n2. ____\n3. ``\n4. feat: real'), [
+    { message: 'feat: real', body: undefined },
+  ]);
+});
