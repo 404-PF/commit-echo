@@ -441,6 +441,14 @@ function toParsedSuggestion(current: { message: string; bodyLines: string[] }): 
 
 type ListStyle = 'numbered' | 'bullet';
 
+const NUMBERED_ITEM = /^(?:\*\*)?\d+[.)](?:\*\*)?\s+(.*\S.*)/;
+const NUMBERED_LINE = /^(?:\*\*)?\d+[.)](?:\*\*)?\s+\S/;
+
+function unwrapMarkdownSubject(text: string): string {
+  const wrapped = text.match(/^(?:\*\*([^*]+)\*\*|__([^_]+)__|`([^`]+)`)$/);
+  return wrapped ? (wrapped[1] ?? wrapped[2] ?? wrapped[3] ?? text).trim() : text;
+}
+
 interface ListLineState {
   listStyle: ListStyle | null;
   bulletIndent: string | null;
@@ -454,7 +462,7 @@ function classifyListLine(
   state: ListLineState,
 ): { text: string; style: ListStyle; bulletIndent?: string } | undefined {
   // Keep numberedMatch and top-level bulletMatch as suggestions while using listStyle/bulletIndent to leave nested bullets in the current body.
-  const numberedMatch = line.match(/^\d+[.)]\s+(.*\S.*)/);
+  const numberedMatch = line.match(NUMBERED_ITEM);
   const bulletMatch = line.match(/^(\s*)[-*]\s+(.*\S.*)/);
   // Bullets followed by a later numbered item are part of a numbered suggestion's body. Trailing bullets only become suggestions when the numbered list has a single item; otherwise they are notes after a numbered list.
   const bulletsArePromotable =
@@ -484,8 +492,8 @@ export function parseSuggestions(rawContent: string, count: number = 3): { messa
   const state: ListLineState = {
     listStyle: null,
     bulletIndent: null,
-    lastNumberedIndex: lines.reduce((last, l, i) => (/^\d+[.)]\s+.*\S/.test(l) ? i : last), -1),
-    numberedCount: lines.filter((l) => /^\d+[.)]\s+\S/.test(l)).length,
+    lastNumberedIndex: lines.reduce((last, l, i) => (NUMBERED_ITEM.test(l) ? i : last), -1),
+    numberedCount: lines.filter((l) => NUMBERED_LINE.test(l)).length,
   };
 
   for (const [index, line] of lines.entries()) {
@@ -495,7 +503,7 @@ export function parseSuggestions(rawContent: string, count: number = 3): { messa
       if (current) {
         suggestions.push(toParsedSuggestion(current));
       }
-      current = { message: item.text.trim(), bodyLines: [] };
+      current = { message: unwrapMarkdownSubject(item.text.trim()), bodyLines: [] };
       state.listStyle = item.style;
       if (item.bulletIndent != null && state.bulletIndent == null) {
         state.bulletIndent = item.bulletIndent;

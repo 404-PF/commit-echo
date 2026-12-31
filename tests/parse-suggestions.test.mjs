@@ -138,3 +138,19 @@ test('keeps indented numbered body lines inside the current suggestion', () => {
     },
   ]);
 });
+
+test('parseSuggestions accepts bold-numbered lists', () => {
+  const result = parseSuggestions('**1.** feat: a\n**2)** fix: b');
+  assert.deepEqual(
+    result.map((s) => s.message),
+    ['feat: a', 'fix: b'],
+  );
+});
+
+test('parseSuggestions strips fully wrapping bold, underscore, and backtick markup from subjects', () => {
+  const result = parseSuggestions('1. **feat: a**\n2. `fix: b`\n3. __docs: c__\n4. **feat: d** and **e**', 4);
+  assert.deepEqual(
+    result.map((s) => s.message),
+    ['feat: a', 'fix: b', 'docs: c', '**feat: d** and **e**'],
+  );
+});
