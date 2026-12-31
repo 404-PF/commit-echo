@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import test from 'node:test';
 
 import { AnthropicProvider } from '../../dist/providers/anthropic.js';
@@ -289,6 +290,47 @@ test('CohereProvider fetchModels rejects HTTP 200 responses without a models arr
     provider.fetchModels('https://cohere.example.com', 'test-key'),
     /did not include a models array/,
   );
+});
+
+test('CohereProvider fetchModels merges models across paginated responses from a local server', async (t) => {
+  const provider = new CohereProvider();
+  const pageTokens = [];
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    assert.equal(url.pathname, '/v1/models');
+    assert.equal(url.searchParams.get('page_size'), '1000');
+    const token = url.searchParams.get('page_token');
+    pageTokens.push(token);
+    const body = token
+      ? { models: [{ name: 'command-r-plus' }], next_page_token: null }
+      : { models: [{ name: 'command-r' }], next_page_token: 'page-2' };
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(body));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const { port } = server.address();
+
+  const models = await provider.fetchModels(`http://127.0.0.1:${port}/v1`, 'test-key');
+
+  assert.deepEqual(models, ['command-r', 'command-r-plus']);
+  assert.deepEqual(pageTokens, [null, 'page-2']);
+});
+
+test('CohereProvider fetchModels rejects when a page repeats its next_page_token', async (t) => {
+  const provider = new CohereProvider();
+  let requests = 0;
+
+  mockFetch(t, async () => {
+    requests++;
+    return new Response(JSON.stringify({ models: [{ name: 'command-r' }], next_page_token: 'same' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+
+  await assert.rejects(provider.fetchModels('https://cohere.example.com', 'test-key'), /Model pagination cycled/);
+  assert.equal(requests, 2);
 });
 
 test('CohereProvider complete rejects empty text responses', async (t) => {
