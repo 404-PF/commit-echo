@@ -7,6 +7,9 @@ import { hasErrorCode } from '../utils/errors.js';
 import { trimTrailingSlashes } from '../utils/url.js';
 import { getProviderInfo } from '../providers/registry.js';
 
+export const PRIVATE_DIR_MODE = 0o700;
+export const PRIVATE_FILE_MODE = 0o600;
+
 export const DEFAULT_HISTORY_SIZE = 50;
 export const DEFAULT_MAX_DIFF_SIZE = 4000;
 
@@ -228,9 +231,9 @@ export function invalidateConfigCache(configPath?: string): void {
  */
 async function secureConfigPermissions(): Promise<void> {
   const targets: [string, number][] = [
-    [getConfigDir(), 0o700],
-    [getConfigPath(), 0o600],
-    [getHistoryPath(), 0o600],
+    [getConfigDir(), PRIVATE_DIR_MODE],
+    [getConfigPath(), PRIVATE_FILE_MODE],
+    [getHistoryPath(), PRIVATE_FILE_MODE],
   ];
   for (const [path, mode] of targets) {
     // best-effort; ignore unsupported platforms, ownership errors, or a missing file
@@ -246,8 +249,8 @@ export async function ensureConfigDir({
   ignoreChmodErrors = false,
 }: { ignoreChmodErrors?: boolean } = {}): Promise<void> {
   const configDir = getConfigDir();
-  await mkdir(configDir, { recursive: true, mode: 0o700 });
-  const chmodConfigDir = chmod(configDir, 0o700);
+  await mkdir(configDir, { recursive: true, mode: PRIVATE_DIR_MODE });
+  const chmodConfigDir = chmod(configDir, PRIVATE_DIR_MODE);
   await (ignoreChmodErrors ? chmodConfigDir.catch(() => {}) : chmodConfigDir);
 }
 
@@ -349,7 +352,7 @@ export async function saveConfig(config: Config): Promise<void> {
   // key before the later chmod, so the secret is never written in place.
   const tmpPath = `${configPath}.${process.pid}.tmp`;
   try {
-    await writeFile(tmpPath, content, { encoding: 'utf-8', mode: 0o600 });
+    await writeFile(tmpPath, content, { encoding: 'utf-8', mode: PRIVATE_FILE_MODE });
     try {
       await rename(tmpPath, configPath);
     } catch (error) {
@@ -366,7 +369,7 @@ export async function saveConfig(config: Config): Promise<void> {
     await rm(tmpPath, { force: true });
   }
 
-  await chmod(configPath, 0o600);
+  await chmod(configPath, PRIVATE_FILE_MODE);
   invalidateConfigCache(configPath);
 }
 
