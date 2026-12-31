@@ -441,8 +441,8 @@ function toParsedSuggestion(current: { message: string; bodyLines: string[] }): 
 
 type ListStyle = 'numbered' | 'bullet';
 
-const NUMBERED_ITEM = /^(?:\*\*)?\d+[.)](?:\*\*)?\s+(.*\S.*)/;
-const NUMBERED_LINE = /^(?:\*\*)?\d+[.)](?:\*\*)?\s+\S/;
+const NUMBERED_ITEM = /^(?:\*\*|__)?\d+[.)](?:\*\*|__)?\s+(.*\S.*)/;
+const NUMBERED_LINE = /^(?:\*\*|__)?\d+[.)](?:\*\*|__)?\s+\S/;
 
 function unwrapMarkdownSubject(text: string): string {
   const wrapped = text.match(/^(?:\*\*((?:(?!\*\*).)+)\*\*|__((?:(?!__).)+)__|`([^`]+)`)$/);

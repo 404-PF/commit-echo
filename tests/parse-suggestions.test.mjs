@@ -147,6 +147,14 @@ test('parseSuggestions accepts bold-numbered lists', () => {
   );
 });
 
+test('parseSuggestions accepts underscore-bold numbered lists', () => {
+  const result = parseSuggestions('__1.__ feat: a\n__2)__ fix: b');
+  assert.deepEqual(
+    result.map((s) => s.message),
+    ['feat: a', 'fix: b'],
+  );
+});
+
 test('parseSuggestions strips fully wrapping bold, underscore, and backtick markup from subjects', () => {
   const result = parseSuggestions('1. **feat: a**\n2. `fix: b`\n3. __docs: c__\n4. **feat: d** and **e**', 4);
   assert.deepEqual(
