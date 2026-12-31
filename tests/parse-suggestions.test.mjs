@@ -154,3 +154,16 @@ test('parseSuggestions strips fully wrapping bold, underscore, and backtick mark
     ['feat: a', 'fix: b', 'docs: c', '**feat: d** and **e**'],
   );
 });
+
+test('parseSuggestions keeps literal underscores and asterisks inside fully wrapped subjects', () => {
+  const result = parseSuggestions('1. __fix: update user_id__\n2. **fix: support * wildcard**', 2);
+  assert.deepEqual(
+    result.map((s) => s.message),
+    ['fix: update user_id', 'fix: support * wildcard'],
+  );
+});
+
+test('parseSuggestions drops items whose subject is empty after unwrapping', () => {
+  assert.deepEqual(parseSuggestions('1. ` `\n2. feat: real'), [{ message: 'feat: real', body: undefined }]);
+  assert.deepEqual(parseSuggestions('1. ** **\n2. __ __\n3. feat: real'), [{ message: 'feat: real', body: undefined }]);
+});

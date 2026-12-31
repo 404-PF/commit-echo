@@ -445,7 +445,7 @@ const NUMBERED_ITEM = /^(?:\*\*)?\d+[.)](?:\*\*)?\s+(.*\S.*)/;
 const NUMBERED_LINE = /^(?:\*\*)?\d+[.)](?:\*\*)?\s+\S/;
 
 function unwrapMarkdownSubject(text: string): string {
-  const wrapped = text.match(/^(?:\*\*([^*]+)\*\*|__([^_]+)__|`([^`]+)`)$/);
+  const wrapped = text.match(/^(?:\*\*((?:(?!\*\*).)+)\*\*|__((?:(?!__).)+)__|`([^`]+)`)$/);
   return wrapped ? (wrapped[1] ?? wrapped[2] ?? wrapped[3] ?? text).trim() : text;
 }
 
@@ -503,7 +503,8 @@ export function parseSuggestions(rawContent: string, count: number = 3): { messa
       if (current) {
         suggestions.push(toParsedSuggestion(current));
       }
-      current = { message: unwrapMarkdownSubject(item.text.trim()), bodyLines: [] };
+      const message = unwrapMarkdownSubject(item.text.trim());
+      current = message ? { message, bodyLines: [] } : null;
       state.listStyle = item.style;
       if (item.bulletIndent != null && state.bulletIndent == null) {
         state.bulletIndent = item.bulletIndent;
