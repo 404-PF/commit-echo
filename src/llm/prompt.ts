@@ -349,13 +349,14 @@ function assembleTruncatedDiff(
 ): { diff: string; info: TruncationInfo } {
   const content = kept.join('\n');
   const separator = content.length > 0 ? '\n' : '';
-  const tail = `${separator}${marker}`;
-  let result: string;
-  if (tail.length <= maxSize) {
-    result = `${content.slice(0, maxSize - tail.length)}${tail}`;
-  } else {
-    const bareMarker = marker.trimStart();
-    result = (bareMarker.length <= maxSize ? bareMarker : SHORT_TRUNCATION_MARKER).slice(0, maxSize);
+  const candidates = [marker, marker.trimStart(), SHORT_TRUNCATION_MARKER];
+  let result = SHORT_TRUNCATION_MARKER.slice(0, maxSize);
+  for (const candidate of candidates) {
+    const tail = `${separator}${candidate}`;
+    if (tail.length <= maxSize) {
+      result = `${content.slice(0, maxSize - tail.length)}${tail}`;
+      break;
+    }
   }
 
   return {
