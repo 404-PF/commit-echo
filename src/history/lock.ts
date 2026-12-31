@@ -2,6 +2,7 @@ import { readFile, open, unlink, rename, link } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { hasErrorCode } from '../utils/errors.js';
+import { PRIVATE_FILE_MODE } from '../config/store.js';
 
 const HISTORY_LOCK_RETRY_MS = 25;
 const HISTORY_LOCK_STALE_MS = 60_000;
@@ -161,7 +162,7 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
     const takeoverPath = historyLockTakeoverPath(lockPath);
     const claimToken = randomUUID();
     try {
-      const takeover = await open(takeoverPath, 'wx', 0o600);
+      const takeover = await open(takeoverPath, 'wx', PRIVATE_FILE_MODE);
       await takeover.writeFile(claimToken, 'utf-8');
       await takeover.close();
     } catch (error) {
@@ -214,7 +215,7 @@ export async function acquireHistoryLock(historyPath: string): Promise<() => Pro
     }
 
     try {
-      const lock = await open(lockPath, 'wx', 0o600);
+      const lock = await open(lockPath, 'wx', PRIVATE_FILE_MODE);
       const ownerToken = randomUUID();
       try {
         await lock.writeFile(ownerToken, 'utf-8');

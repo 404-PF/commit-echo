@@ -2,7 +2,7 @@ import { open } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
 import type { CommitEntry, Config, StyleProfile } from '../types.js';
-import { getHistoryPath, ensureConfigDir } from '../config/store.js';
+import { getHistoryPath, ensureConfigDir, PRIVATE_FILE_MODE } from '../config/store.js';
 import { formatCommitMessage } from '../git/diff.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { acquireHistoryLock, HISTORY_LOCK_LEASE_LOST_MESSAGE, HISTORY_LOCK_OWNERSHIP_LOST_MESSAGE } from './lock.js';
@@ -178,9 +178,9 @@ export async function appendEntry(entry: CommitEntry): Promise<void> {
   const releaseHistoryLock = await acquireHistoryLock(historyPath);
   let written = false;
   try {
-    const history = await open(historyPath, 'a+', 0o600);
+    const history = await open(historyPath, 'a+', PRIVATE_FILE_MODE);
     try {
-      await history.chmod(0o600).catch(() => {});
+      await history.chmod(PRIVATE_FILE_MODE).catch(() => {});
 
       const { size } = await history.stat();
       let prefix = '';
