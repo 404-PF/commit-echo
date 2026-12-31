@@ -45,6 +45,11 @@ function waitForHistoryLockRetry(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, HISTORY_LOCK_RETRY_MS));
 }
 
+async function waitForHistoryLockRetryOrTimeout(historyPath: string, deadline: number): Promise<void> {
+  if (Date.now() >= deadline) throw historyLockTimeoutError(historyPath);
+  await waitForHistoryLockRetry();
+}
+
 function maintainHistoryLockLease(lock: FileHandle): () => Promise<void> {
   let renewal: Promise<void> | undefined;
   let renewalError: unknown;
@@ -209,8 +214,7 @@ export async function acquireHistoryLock(historyPath: string): Promise<() => Pro
 
   while (true) {
     if (await hasHistoryLockTakeover(lockPath)) {
-      if (Date.now() >= deadline) throw historyLockTimeoutError(historyPath);
-      await waitForHistoryLockRetry();
+      await waitForHistoryLockRetryOrTimeout(historyPath, deadline);
       continue;
     }
 
@@ -245,8 +249,7 @@ export async function acquireHistoryLock(historyPath: string): Promise<() => Pro
       if (hasErrorCode(error, 'EEXIST')) {
         await removeStaleHistoryLock(lockPath);
       }
-      if (Date.now() >= deadline) throw historyLockTimeoutError(historyPath);
-      await waitForHistoryLockRetry();
+      await waitForHistoryLockRetryOrTimeout(historyPath, deadline);
     }
   }
 }
