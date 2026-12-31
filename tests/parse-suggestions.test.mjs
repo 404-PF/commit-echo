@@ -174,4 +174,7 @@ test('parseSuggestions keeps literal underscores and asterisks inside fully wrap
 test('parseSuggestions drops items whose subject is empty after unwrapping', () => {
   assert.deepEqual(parseSuggestions('1. ` `\n2. feat: real'), [{ message: 'feat: real', body: undefined }]);
   assert.deepEqual(parseSuggestions('1. ** **\n2. __ __\n3. feat: real'), [{ message: 'feat: real', body: undefined }]);
+  assert.deepEqual(parseSuggestions('1. ****\n2. ____\n3. ``\n4. feat: real'), [
+    { message: 'feat: real', body: undefined },
+  ]);
 });

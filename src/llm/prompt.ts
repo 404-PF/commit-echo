@@ -445,7 +445,7 @@ const NUMBERED_ITEM = /^(?:\*\*|__)?\d+[.)](?:\*\*|__)?\s+(.*\S.*)/;
 const NUMBERED_LINE = /^(?:\*\*|__)?\d+[.)](?:\*\*|__)?\s+\S/;
 
 function unwrapMarkdownSubject(text: string): string {
-  const wrapped = text.match(/^(?:\*\*((?:(?!\*\*).)+)\*\*|__((?:(?!__).)+)__|`([^`]+)`)$/);
+  const wrapped = text.match(/^(?:\*\*((?:(?!\*\*).)*)\*\*|__((?:(?!__).)*)__|`([^`]*)`)$/);
   return wrapped ? (wrapped[1] ?? wrapped[2] ?? wrapped[3] ?? text).trim() : text;
 }
 
