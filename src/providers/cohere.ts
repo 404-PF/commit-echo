@@ -107,6 +107,6 @@ export class CohereProvider implements Provider {
       pageToken = nextPageToken;
     } while (pageToken);
 
-    return [...new Set(names)].sort();
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b));
   }
 }
