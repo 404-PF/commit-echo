@@ -317,6 +317,8 @@ function truncationMarker(filesTruncated: number): string {
   return `\n[...truncated ${filesTruncated} ${fileWord}...]`;
 }
 
+const SHORT_TRUNCATION_MARKER = '[...]';
+
 function keepLeadingLines(
   section: string,
   budget: number,
@@ -347,8 +349,15 @@ function assembleTruncatedDiff(
 ): { diff: string; info: TruncationInfo } {
   const content = kept.join('\n');
   const separator = content.length > 0 ? '\n' : '';
-  const contentBudget = Math.max(0, maxSize - separator.length - marker.length);
-  const result = `${content.slice(0, contentBudget)}${separator}${marker}`.slice(0, maxSize);
+  const candidates = [marker, marker.trimStart(), SHORT_TRUNCATION_MARKER];
+  let result = SHORT_TRUNCATION_MARKER.slice(0, maxSize);
+  for (const candidate of candidates) {
+    const tail = `${separator}${candidate}`;
+    if (tail.length <= maxSize) {
+      result = `${content.slice(0, maxSize - tail.length)}${tail}`;
+      break;
+    }
+  }
 
   return {
     diff: result,
