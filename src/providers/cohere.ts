@@ -1,6 +1,7 @@
 import type { ChatParams, ChatResult, Provider } from '../types.js';
 import {
   assertOutputNotTruncated,
+  collectModelPages,
   DEFAULT_CHAT_MAX_TOKENS,
   DEFAULT_CHAT_TEMPERATURE,
   fetchModelsJson,
@@ -9,8 +10,6 @@ import {
   splitSystemMessages,
 } from './request.js';
 import { buildEndpoint } from '../utils/url.js';
-
-const MAX_MODEL_PAGES = 100;
 
 export class CohereProvider implements Provider {
   async complete(params: ChatParams): Promise<ChatResult> {
@@ -75,15 +74,7 @@ export class CohereProvider implements Provider {
   }
 
   async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
-    const names: string[] = [];
-    const seenCursors = new Set<string>();
-    let pageToken: string | undefined;
-    let pages = 0;
-
-    do {
-      if (++pages > MAX_MODEL_PAGES) {
-        throw new Error('Model pagination exceeded the maximum page count when fetching models');
-      }
+    const names = await collectModelPages(async (pageToken) => {
       const query = new URLSearchParams({ page_size: '1000' });
       if (pageToken) query.set('page_token', pageToken);
 
@@ -96,16 +87,11 @@ export class CohereProvider implements Provider {
         throw new Error('Cohere model response did not include a models array.');
       }
 
-      names.push(...data.models.map((m) => m.name ?? m.id ?? '').filter(Boolean));
-      const nextPageToken = data.next_page_token || undefined;
-      if (nextPageToken) {
-        if (seenCursors.has(nextPageToken)) {
-          throw new Error('Model pagination cycled when fetching models');
-        }
-        seenCursors.add(nextPageToken);
-      }
-      pageToken = nextPageToken;
-    } while (pageToken);
+      return {
+        items: data.models.map((m) => m.name ?? m.id ?? '').filter(Boolean),
+        next: data.next_page_token || undefined,
+      };
+    });
 
     return [...new Set(names)].sort((a, b) => a.localeCompare(b));
   }

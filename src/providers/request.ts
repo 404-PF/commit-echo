@@ -309,6 +309,34 @@ export async function fetchModelsJson<T>(url: string, headers: Record<string, st
   return readResponseJsonWithTimeout<T>(response, controller, `${label} response`);
 }
 
+const MAX_MODEL_PAGES = 100;
+
+export async function collectModelPages(
+  fetchPage: (cursor: string | undefined) => Promise<{ items: string[]; next: string | undefined }>,
+): Promise<string[]> {
+  const items: string[] = [];
+  const seenCursors = new Set<string>();
+  let cursor: string | undefined;
+  let pages = 0;
+
+  do {
+    if (++pages > MAX_MODEL_PAGES) {
+      throw new Error('Model pagination exceeded the maximum page count when fetching models');
+    }
+    const page = await fetchPage(cursor);
+    items.push(...page.items);
+    if (page.next) {
+      if (seenCursors.has(page.next)) {
+        throw new Error('Model pagination cycled when fetching models');
+      }
+      seenCursors.add(page.next);
+    }
+    cursor = page.next;
+  } while (cursor);
+
+  return items;
+}
+
 export async function readResponseJsonWithTimeout<T>(
   response: Response,
   controller: AbortController,
