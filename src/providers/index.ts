@@ -21,23 +21,27 @@ export function assertKnownProvider(configProvider: string): void {
   }
 }
 
+const PROVIDER_FACTORIES: Record<string, () => Provider> = {
+  anthropic: () => new AnthropicProvider(),
+  cohere: () => new CohereProvider(),
+  example: () => new ExampleProvider(),
+};
+
 function resolveBaseUrl(configProvider: string, baseUrlOverride?: string): string {
+  const info = getProviderInfo(configProvider);
   if (configProvider === CUSTOM_PROVIDER_KEY) {
     if (baseUrlOverride) return baseUrlOverride;
     throw new Error('Custom provider requires a base URL.');
   }
 
-  const info = getProviderInfo(configProvider);
   if (!info) throw unknownProviderError(configProvider);
   return baseUrlOverride || info.baseUrl;
 }
 
 export function createProvider(configProvider: string): Provider {
   assertKnownProvider(configProvider);
-  if (configProvider === 'anthropic') return new AnthropicProvider();
-  if (configProvider === 'cohere') return new CohereProvider();
-  if (configProvider === 'example') return new ExampleProvider();
-  return new OpenAICompatibleProvider();
+  const factory = PROVIDER_FACTORIES[configProvider];
+  return factory ? factory() : new OpenAICompatibleProvider();
 }
 
 function isStreamingProvider(provider: Provider): provider is StreamingProvider {
