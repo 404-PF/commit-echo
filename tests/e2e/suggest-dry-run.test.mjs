@@ -6,13 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { configDirFor } from '../helpers/config-dir.mjs';
-
-function onceExit(child) {
-  return new Promise((resolve, reject) => {
-    child.on('error', reject);
-    child.on('exit', (code, signal) => resolve({ code, signal }));
-  });
-}
+import { onceExit } from '../helpers/process.mjs';
 
 test('suggest --dry-run prints the exact LLM inputs without calling the API', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'commit-echo-dry-run-'));

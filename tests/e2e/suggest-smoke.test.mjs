@@ -7,6 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 
 import { configDirFor } from '../helpers/config-dir.mjs';
+import { onceExit, stopChild } from '../helpers/process.mjs';
 
 function listen(server) {
   return new Promise((resolve) => {
@@ -29,34 +30,6 @@ async function closeServer(server) {
 
   server.closeAllConnections();
   await close;
-}
-
-function onceExit(child) {
-  return new Promise((resolve, reject) => {
-    if (child.exitCode !== null || child.signalCode !== null) {
-      resolve({ code: child.exitCode, signal: child.signalCode });
-      return;
-    }
-
-    child.on('error', reject);
-    child.on('exit', (code, signal) => resolve({ code, signal }));
-  });
-}
-
-function wait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function stopChild(child, graceMs = 1000) {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-
-  const exit = onceExit(child);
-  child.kill('SIGINT');
-
-  if (!(await Promise.race([exit, wait(graceMs)]))) {
-    child.kill('SIGKILL');
-    await Promise.race([exit, wait(graceMs)]);
-  }
 }
 
 function stripAnsi(text) {

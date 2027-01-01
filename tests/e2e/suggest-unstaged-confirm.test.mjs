@@ -7,13 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { configDirFor } from '../helpers/config-dir.mjs';
-
-function onceExit(child) {
-  return new Promise((resolve, reject) => {
-    child.on('error', reject);
-    child.on('exit', (code, signal) => resolve({ code, signal }));
-  });
-}
+import { onceExit } from '../helpers/process.mjs';
 
 async function setupFixture(t, prefix) {
   const root = await mkdtemp(join(tmpdir(), prefix));
