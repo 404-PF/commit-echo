@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { Config } from '../types.js';
 import { hasErrorCode } from '../utils/errors.js';
 import { trimTrailingSlashes } from '../utils/url.js';
-import { getProviderInfo } from '../providers/registry.js';
+import { assertProviderEndpoint, getProviderInfo } from '../providers/registry.js';
 
 export const PRIVATE_DIR_MODE = 0o700;
 export const PRIVATE_FILE_MODE = 0o600;
@@ -279,6 +279,8 @@ function applyEnvOverrides(parsed: Config): Config {
   const maxDiffSize = readPositiveIntegerEnvVar(ENV_VARS.maxDiffSize) ?? parsed.maxDiffSize;
 
   const envProvider = envValue(ENV_VARS.provider);
+  const provider = (envProvider ?? parsed.provider ?? '').trim();
+  const info = getProviderInfo(provider);
   const envBaseUrl = envValue(ENV_VARS.baseUrl);
   // File-stored credentials and endpoints belong to the file's provider and endpoint; don't leak them to an overridden one.
   const providerOverridden = envProvider !== undefined && envProvider !== (parsed.provider ?? '').trim();
@@ -292,13 +294,14 @@ function applyEnvOverrides(parsed: Config): Config {
   const baseUrl = (envBaseUrl ?? fileValue(parsed.baseUrl))?.trim();
   if (baseUrl) {
     validateBaseUrl(baseUrl, envBaseUrl !== undefined ? ENV_VARS.baseUrl : 'baseUrl in config file');
+    assertProviderEndpoint(info, baseUrl);
   }
 
   return {
-    provider: (envProvider ?? parsed.provider ?? '').trim(),
+    provider,
     model: (envValue(ENV_VARS.model) ?? fileValue(parsed.model) ?? '').trim(),
     baseUrl,
-    apiKey: (envValue(ENV_VARS.apiKey) ?? fileCredential(parsed.apiKey))?.trim(),
+    apiKey: ((info?.fixedEndpoint ? undefined : envValue(ENV_VARS.apiKey)) ?? fileCredential(parsed.apiKey))?.trim(),
     historySize,
     maxDiffSize,
     systemPromptTemplate: parsed.systemPromptTemplate,

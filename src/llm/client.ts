@@ -35,6 +35,7 @@ export function resolveApiKey(config: Config): string {
   if (config.apiKey) return config.apiKey;
   const envVar = getApiKeyEnv(config);
   const fromEnv = envVar ? process.env[envVar] : undefined;
+  if (getProviderInfo(config.provider)?.fixedEndpoint) return fromEnv?.trim() ?? '';
   if (fromEnv) return fromEnv;
   return '';
 }

@@ -1,5 +1,6 @@
 import type { Provider, StreamingProvider, ChatParams, ChatResult, ProviderStreamChunk } from '../types.js';
 import { OpenAICompatibleProvider } from './openai-compatible.js';
+import { FixedEndpointProvider } from './fixed-endpoint.js';
 import { AnthropicProvider } from './anthropic.js';
 import { CohereProvider } from './cohere.js';
 import { ExampleProvider } from './example.js';
@@ -40,6 +41,8 @@ function resolveBaseUrl(configProvider: string, baseUrlOverride?: string): strin
 
 export function createProvider(configProvider: string): Provider {
   assertKnownProvider(configProvider);
+  const info = getProviderInfo(configProvider);
+  if (info?.fixedEndpoint) return new FixedEndpointProvider(info);
   const factory = PROVIDER_FACTORIES[configProvider];
   return factory ? factory() : new OpenAICompatibleProvider();
 }

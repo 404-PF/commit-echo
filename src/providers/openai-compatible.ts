@@ -56,13 +56,21 @@ function buildHeaders(apiKey: string): Record<string, string> {
   return headers;
 }
 
-function buildOpenAiRequestBody(params: ChatParams, options: { stream?: boolean } = {}): Record<string, unknown> {
+interface ChatOptions {
+  headers?: Record<string, string>;
+  omitTemperature?: boolean;
+}
+
+function buildOpenAiRequestBody(
+  params: ChatParams,
+  options: ChatOptions & { stream?: boolean },
+): Record<string, unknown> {
   const { model, messages, temperature = DEFAULT_CHAT_TEMPERATURE, maxTokens = DEFAULT_CHAT_MAX_TOKENS } = params;
 
   const body: Record<string, unknown> = {
     model,
     messages,
-    temperature,
+    temperature: options.omitTemperature ? undefined : temperature,
     max_tokens: maxTokens,
   };
 
@@ -75,13 +83,13 @@ function buildOpenAiRequestBody(params: ChatParams, options: { stream?: boolean 
 
 async function postChatRequest(
   params: ChatParams,
-  options: { stream?: boolean; label: string; responseLabel: string },
+  options: ChatOptions & { stream?: boolean; label: string; responseLabel: string },
 ): Promise<{ response: Response; controller: AbortController }> {
   const { apiKey, baseUrl } = params;
   return postProviderChatRequest({
     url: buildEndpoint(baseUrl, '/chat/completions'),
-    headers: buildHeaders(apiKey),
-    body: buildOpenAiRequestBody(params, { stream: options.stream }),
+    headers: { ...options.headers, ...buildHeaders(apiKey) },
+    body: buildOpenAiRequestBody(params, options),
     label: options.label,
     responseLabel: options.responseLabel,
     errorPrefix: 'OpenAI-compatible API error',
@@ -90,10 +98,13 @@ async function postChatRequest(
 }
 
 export class OpenAICompatibleProvider implements Provider {
+  constructor(private readonly chatOptions: ChatOptions = {}) {}
+
   async complete(params: ChatParams): Promise<ChatResult> {
     const { model } = params;
 
     const { response, controller } = await postChatRequest(params, {
+      ...this.chatOptions,
       label: 'OpenAI-compatible API request',
       responseLabel: 'OpenAI-compatible API response',
     });
@@ -124,6 +135,7 @@ export class OpenAICompatibleProvider implements Provider {
 
   async *completeStream(params: ChatParams): AsyncIterable<ProviderStreamChunk> {
     const { response, controller } = await postChatRequest(params, {
+      ...this.chatOptions,
       stream: true,
       label: 'OpenAI-compatible streaming request',
       responseLabel: 'OpenAI-compatible streaming response',

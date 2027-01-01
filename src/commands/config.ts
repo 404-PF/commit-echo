@@ -15,6 +15,7 @@ import {
   withConfigDefaults,
 } from '../config/store.js';
 import { assertKnownProvider, CUSTOM_PROVIDER_KEY, getProviderInfo } from '../providers/index.js';
+import { assertProviderEndpoint } from '../providers/registry.js';
 import type { Config } from '../types.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { inspectTemplatePath } from '../llm/prompt.js';
@@ -133,6 +134,10 @@ function updateConfigFromRawValue(config: Config, key: ConfigSetKey, rawValue: s
     key === 'provider'
       ? applyProviderChange(config, parseConfigSetValue('provider', rawValue))
       : updateConfigField(config, key, parseConfigSetValue(key, rawValue));
+
+  if (key === 'baseUrl' || key === 'provider') {
+    assertProviderEndpoint(getProviderInfo(updatedConfig.provider.trim()), updatedConfig.baseUrl);
+  }
 
   // The custom provider requires an endpoint, so validate whenever the update can
   // change the effective endpoint: switching to it, or editing baseUrl while on it.
