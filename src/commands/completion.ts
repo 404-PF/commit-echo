@@ -1,5 +1,24 @@
 import { createColors } from 'picocolors';
 import { CONFIG_SET_KEYS } from './config.js';
+import {
+  AUTO_DESCRIPTION,
+  COMMIT_DESCRIPTION,
+  CONFIG_JSON_DESCRIPTION,
+  DRY_RUN_DESCRIPTION,
+  HISTORY_JSON_DESCRIPTION,
+  INSTALL_HOOK_DESCRIPTION,
+  MAX_DIFF_SIZE_DESCRIPTION,
+  MODEL_DESCRIPTION,
+  NO_COLOR_DESCRIPTION,
+  NO_COMMIT_DESCRIPTION,
+  RECURSIVE_DESCRIPTION,
+  SHOW_DIFF_DESCRIPTION,
+  STREAM_DESCRIPTION,
+  SUGGEST_YES_DESCRIPTION,
+  UNINSTALL_HOOK_DESCRIPTION,
+  VERBOSE_DESCRIPTION,
+  YES_DESCRIPTION,
+} from '../cli/descriptions.js';
 
 export type SupportedShell = 'bash' | 'zsh' | 'fish' | 'powershell';
 
@@ -44,8 +63,8 @@ const SUBCOMMANDS: readonly Subcommand[] = [
     name: 'init',
     description: 'Run interactive setup wizard',
     options: [
-      { flag: '--install-hook', description: 'Install commit-echo hooks (prepare-commit-msg and post-commit)' },
-      { flag: '--uninstall-hook', description: 'Remove commit-echo hooks and restore previous hooks' },
+      { flag: '--install-hook', description: INSTALL_HOOK_DESCRIPTION },
+      { flag: '--uninstall-hook', description: UNINSTALL_HOOK_DESCRIPTION },
       { flag: '--help', description: 'Display help for init' },
     ],
   },
@@ -53,7 +72,7 @@ const SUBCOMMANDS: readonly Subcommand[] = [
     name: 'config',
     description: 'View current configuration',
     options: [
-      { flag: '--json', description: 'Output the configuration as JSON' },
+      { flag: '--json', description: CONFIG_JSON_DESCRIPTION },
       { flag: '--help', description: 'Display help for config' },
     ],
   },
@@ -61,16 +80,16 @@ const SUBCOMMANDS: readonly Subcommand[] = [
     name: 'suggest',
     description: 'Generate commit suggestions',
     options: [
-      { flag: '--commit', description: 'Commit the selected suggestion' },
-      { flag: '--yes', short: '-y', description: 'Automatically select the first suggestion and skip prompts' },
-      { flag: '--verbose', short: '-v', description: 'Print diagnostic information about the suggestion request' },
-      { flag: '--show-diff', short: '-d', description: 'Print the diff content that will be sent to the LLM' },
-      { flag: '--model', short: '-m', description: 'Override the configured LLM model', value: 'model' },
-      { flag: '--max-diff-size', description: 'Override the configured maximum diff size', value: 'n' },
-      { flag: '--stream', description: 'Stream suggestions as they are generated' },
-      { flag: '--dry-run', short: '-n', description: 'Show the LLM input without generating suggestions' },
-      { flag: '--no-commit', description: 'Deprecated alias' },
-      { flag: '--auto', description: 'Alias for --yes' },
+      { flag: '--commit', description: COMMIT_DESCRIPTION },
+      { flag: '--yes', short: '-y', description: SUGGEST_YES_DESCRIPTION },
+      { flag: '--verbose', short: '-v', description: VERBOSE_DESCRIPTION },
+      { flag: '--show-diff', short: '-d', description: SHOW_DIFF_DESCRIPTION },
+      { flag: '--model', short: '-m', description: MODEL_DESCRIPTION, value: 'model' },
+      { flag: '--max-diff-size', description: MAX_DIFF_SIZE_DESCRIPTION, value: 'n' },
+      { flag: '--stream', description: STREAM_DESCRIPTION },
+      { flag: '--dry-run', short: '-n', description: DRY_RUN_DESCRIPTION },
+      { flag: '--no-commit', description: NO_COMMIT_DESCRIPTION },
+      { flag: '--auto', description: AUTO_DESCRIPTION },
       { flag: '--help', description: 'Display help for suggest' },
     ],
   },
@@ -78,7 +97,7 @@ const SUBCOMMANDS: readonly Subcommand[] = [
     name: 'history',
     description: 'View learned style profile and recent commit history',
     options: [
-      { flag: '--json', description: 'Output the style profile and recent commits as JSON' },
+      { flag: '--json', description: HISTORY_JSON_DESCRIPTION },
       { flag: '--help', description: 'Display help for history' },
     ],
   },
@@ -86,14 +105,10 @@ const SUBCOMMANDS: readonly Subcommand[] = [
     name: 'batch',
     description: 'Process multiple git repositories in batch mode',
     options: [
-      { flag: '--recursive', short: '-r', description: 'Recursively search subdirectories for git repos' },
-      {
-        flag: '--yes',
-        short: '-y',
-        description: 'Automatically accept the first suggestion and commit without prompts',
-      },
-      { flag: '--auto', description: 'Alias for --yes' },
-      { flag: '--verbose', short: '-v', description: 'Print diagnostic information about the suggestion request' },
+      { flag: '--recursive', short: '-r', description: RECURSIVE_DESCRIPTION },
+      { flag: '--yes', short: '-y', description: YES_DESCRIPTION },
+      { flag: '--auto', description: AUTO_DESCRIPTION },
+      { flag: '--verbose', short: '-v', description: VERBOSE_DESCRIPTION },
       { flag: '--help', description: 'Display help for batch' },
     ],
   },
@@ -110,9 +125,9 @@ const SUBCOMMANDS: readonly Subcommand[] = [
 ] as const;
 
 const GLOBAL_OPTIONS: readonly SubcommandOption[] = [
-  { flag: '--yes', description: 'Automatically accept the first suggestion and commit without prompts' },
-  { flag: '--auto', description: 'Alias for --yes' },
-  { flag: '--no-color', description: 'Disable colored output' },
+  { flag: '--yes', description: YES_DESCRIPTION },
+  { flag: '--auto', description: AUTO_DESCRIPTION },
+  { flag: '--no-color', description: NO_COLOR_DESCRIPTION },
   { flag: '--version', description: 'Output the version' },
   { flag: '--help', description: 'Display help' },
 ];

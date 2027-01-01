@@ -1,0 +1,17 @@
+export const YES_DESCRIPTION = 'Automatically accept the first suggestion and commit without prompts';
+export const SUGGEST_YES_DESCRIPTION = 'Automatically select the first suggestion and skip prompts';
+export const AUTO_DESCRIPTION = 'Alias for --yes';
+export const NO_COLOR_DESCRIPTION = 'Disable colored output';
+export const VERBOSE_DESCRIPTION = 'Print diagnostic information about the suggestion request';
+export const RECURSIVE_DESCRIPTION = 'Recursively search subdirectories for git repos';
+export const INSTALL_HOOK_DESCRIPTION = 'Install commit-echo hooks (prepare-commit-msg and post-commit)';
+export const UNINSTALL_HOOK_DESCRIPTION = 'Remove commit-echo hooks and restore previous hooks';
+export const CONFIG_JSON_DESCRIPTION = 'Output the configuration as JSON';
+export const HISTORY_JSON_DESCRIPTION = 'Output the style profile and recent commits as JSON';
+export const COMMIT_DESCRIPTION = 'Commit the selected suggestion';
+export const SHOW_DIFF_DESCRIPTION = 'Print the diff content that will be sent to the LLM';
+export const MODEL_DESCRIPTION = 'Override the configured LLM model for this invocation';
+export const MAX_DIFF_SIZE_DESCRIPTION = 'Override the configured maximum diff size for this invocation';
+export const STREAM_DESCRIPTION = 'Stream suggestions as they are generated (progressive output)';
+export const DRY_RUN_DESCRIPTION = 'Show the LLM input without generating suggestions';
+export const NO_COMMIT_DESCRIPTION = 'Deprecated alias; suggest already skips committing unless --commit is passed';
