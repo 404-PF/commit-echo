@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { configDirFor } from '../helpers/config-dir.mjs';
+import { createE2eGitRepo } from '../helpers/git.mjs';
 import { onceExit } from '../helpers/process.mjs';
 
 test('suggest --dry-run prints the exact LLM inputs without calling the API', async (t) => {
@@ -20,14 +21,7 @@ test('suggest --dry-run prints the exact LLM inputs without calling the API', as
 
   await mkdir(configDir, { recursive: true });
   await mkdir(repo, { recursive: true });
-  execFileSync('git', ['init'], { cwd: repo });
-  execFileSync('git', ['config', 'user.name', 'E2E Tester'], { cwd: repo });
-  execFileSync('git', ['config', 'user.email', 'e2e@example.com'], { cwd: repo });
-  await writeFile(join(repo, 'README.md'), '# fixture\n', 'utf8');
-  execFileSync('git', ['add', 'README.md'], { cwd: repo });
-  execFileSync('git', ['commit', '-m', 'feat: initial fixture'], { cwd: repo });
-  await writeFile(join(repo, 'README.md'), '# fixture\n\nupdated\n', 'utf8');
-  execFileSync('git', ['add', 'README.md'], { cwd: repo });
+  createE2eGitRepo(repo, { updateText: '# fixture\n\nupdated\n' });
 
   await writeFile(
     join(configDir, 'config.json'),
