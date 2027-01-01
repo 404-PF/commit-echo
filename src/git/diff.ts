@@ -440,6 +440,27 @@ function resolveRepoTopLevel(cwd: string): string {
   return runGitSync(['rev-parse', '--show-toplevel'], gitPipeOptions(cwd)).replace(/\n$/, '');
 }
 
+// Keeps each `git diff` argv well below the OS limit (ARG_MAX on POSIX, 32K chars for CreateProcess on Windows).
+const PATHSPEC_CHUNK_BYTES = process.platform === 'win32' ? 16 * 1024 : 64 * 1024;
+
+function chunkPathspecs(pathspecs: string[]): string[][] {
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  let currentBytes = 0;
+  for (const pathspec of pathspecs) {
+    const bytes = Buffer.byteLength(pathspec) + 1;
+    if (current.length > 0 && currentBytes + bytes > PATHSPEC_CHUNK_BYTES) {
+      chunks.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(pathspec);
+    currentBytes += bytes;
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
 function getUntrackedDiff(repoRoot: string, cwd: string, prefix = ''): string {
   const untrackedEntries = listNulSeparated(['ls-files', '--others', '--exclude-standard', '-z'], repoRoot);
 
@@ -465,7 +486,13 @@ function getUntrackedDiff(repoRoot: string, cwd: string, prefix = ''): string {
       const options = gitDiffOptions(repoRoot, { GIT_INDEX_FILE: tempIndex });
       stageIntentToAddInTempIndex(repoRoot, pathspecs, options.env);
 
-      parts.push(runGitSync(diffArgs({ globalArgs: ['--literal-pathspecs'], pathspecs, prefix }), options));
+      let totalBytes = 0;
+      for (const chunk of chunkPathspecs(pathspecs)) {
+        const part = runGitSync(diffArgs({ globalArgs: ['--literal-pathspecs'], pathspecs: chunk, prefix }), options);
+        totalBytes += Buffer.byteLength(part);
+        if (totalBytes > GIT_DIFF_MAX_BUFFER) throw oversizedDiffError('Unstaged');
+        parts.push(part);
+      }
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
