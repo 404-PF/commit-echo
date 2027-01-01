@@ -15,7 +15,7 @@ import {
   withConfigDefaults,
 } from '../config/store.js';
 import { assertKnownProvider, CUSTOM_PROVIDER_KEY, getProviderInfo } from '../providers/index.js';
-import { assertProviderEndpoint } from '../providers/registry.js';
+import { assertProviderEndpoint, hasConflictingEndpoint } from '../providers/registry.js';
 import type { Config } from '../types.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { inspectTemplatePath } from '../llm/prompt.js';
@@ -136,7 +136,12 @@ function updateConfigFromRawValue(config: Config, key: ConfigSetKey, rawValue: s
       : updateConfigField(config, key, parseConfigSetValue(key, rawValue));
 
   if (key === 'baseUrl' || key === 'provider') {
-    assertProviderEndpoint(getProviderInfo(updatedConfig.provider.trim()), updatedConfig.baseUrl);
+    const info = getProviderInfo(updatedConfig.provider.trim());
+    assertProviderEndpoint(info, updatedConfig.baseUrl);
+    assertProviderEndpoint(info, envValue(BASE_URL_ENV_VAR));
+    if (key === 'baseUrl' && info && hasConflictingEndpoint(info, config.baseUrl)) {
+      return { ...updatedConfig, apiKey: undefined };
+    }
   }
 
   // The custom provider requires an endpoint, so validate whenever the update can

@@ -125,8 +125,13 @@ export function getProviderInfo(key: string): ProviderInfo | undefined {
   return BUILTIN_PROVIDERS.find((p) => p.key === key);
 }
 
+export function hasConflictingEndpoint(info: ProviderInfo, baseUrl?: string): boolean {
+  const url = baseUrl?.trim();
+  return Boolean(info.fixedEndpoint && url && trimTrailingSlashes(url) !== info.baseUrl);
+}
+
 export function assertProviderEndpoint(info: ProviderInfo | undefined, baseUrl?: string): void {
-  if (info?.fixedEndpoint && baseUrl && trimTrailingSlashes(baseUrl) !== info.baseUrl) {
+  if (info && hasConflictingEndpoint(info, baseUrl)) {
     throw new Error(`${info.name} requires ${info.baseUrl}. Clear the base URL override or use a custom provider.`);
   }
 }

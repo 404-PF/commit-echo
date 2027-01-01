@@ -6,6 +6,7 @@ import {
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   fetchModelsJson,
   postProviderChatRequest,
+  ProviderError,
   readResponseJsonWithTimeout,
 } from './request.js';
 import {
@@ -26,7 +27,7 @@ interface OpenAiStreamState {
 
 function mapOpenAiStreamLine(line: string, state: OpenAiStreamState): ProviderStreamChunk[] | typeof SSE_STREAM_END {
   const parsed = parseOpenAiSseLine(line);
-  if (parsed.error) throw new Error(`OpenAI-compatible streaming error: ${parsed.error}`);
+  if (parsed.error) throw new ProviderError('OpenAI-compatible streaming error', parsed.error);
   if (parsed.done) return SSE_STREAM_END;
   const chunks: ProviderStreamChunk[] = [];
   if (parsed.model) {
@@ -117,7 +118,7 @@ export class OpenAICompatibleProvider implements Provider {
 
     const errorMessage = getOpenAiErrorMessage(data.error);
     if (errorMessage) {
-      throw new Error(`OpenAI-compatible API error: ${errorMessage}`);
+      throw new ProviderError('OpenAI-compatible API error', errorMessage);
     }
 
     assertOutputNotTruncated(data.choices?.[0]?.finish_reason);

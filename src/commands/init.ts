@@ -8,8 +8,10 @@ import {
   getProviderInfo,
   fetchModels,
 } from '../providers/index.js';
+import { assertProviderEndpoint, hasConflictingEndpoint } from '../providers/registry.js';
 import { trimTrailingSlashes } from '../utils/url.js';
 import {
+  BASE_URL_ENV_VAR,
   saveConfig,
   configExists,
   loadConfig,
@@ -45,9 +47,7 @@ export function getStoredApiKeyForProvider(
   }
 
   const info = getProviderInfo(selectedProvider);
-  if (info?.fixedEndpoint && storedConfig.baseUrl && trimTrailingSlashes(storedConfig.baseUrl) !== info.baseUrl) {
-    return undefined;
-  }
+  if (info && hasConflictingEndpoint(info, storedConfig.baseUrl)) return undefined;
 
   if (selectedProvider === CUSTOM_PROVIDER_KEY) {
     if (typeof storedConfig.baseUrl !== 'string' || typeof selectedBaseUrl !== 'string') {
@@ -187,6 +187,7 @@ async function promptProvider(existingConfig: Config | null): Promise<ProviderSe
     outro('Invalid provider selected.');
     return null;
   }
+  assertProviderEndpoint(info, envValue(BASE_URL_ENV_VAR));
   return { providerKey, baseUrl: info.baseUrl, apiKeyEnv: info.apiKeyEnv, needsApiKey: info.needsApiKey };
 }
 

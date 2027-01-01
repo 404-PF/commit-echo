@@ -7,6 +7,16 @@ const MAX_SUCCESS_BODY_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_CHAT_TEMPERATURE = 0.7;
 export const DEFAULT_CHAT_MAX_TOKENS = 1024;
 
+// Keep a local diagnostic separate from provider text, which may already be truncated.
+export class ProviderError extends Error {
+  constructor(
+    readonly summary: string,
+    detail: string,
+  ) {
+    super(`${summary}: ${detail}`);
+  }
+}
+
 const OUTPUT_TRUNCATED_ERROR =
   'LLM output was truncated because it reached the token limit; the suggestion is incomplete.';
 
@@ -185,7 +195,7 @@ export async function postProviderChatRequest(options: {
     const errorBody = sanitizeModelOutput(
       await readErrorBodyWithTimeout(response, controller, options.responseLabel),
     ).trim();
-    throw new Error(`${options.errorPrefix} (${response.status}): ${errorBody || response.statusText}`);
+    throw new ProviderError(`${options.errorPrefix} (${response.status})`, errorBody || response.statusText);
   }
 
   return { response, controller };
@@ -303,7 +313,7 @@ export async function fetchModelsJson<T>(url: string, headers: Record<string, st
   );
 
   if (!response.ok) {
-    throw new Error(`Failed to fetch models (${response.status}): ${response.statusText}`);
+    throw new ProviderError(`Failed to fetch models (${response.status})`, response.statusText);
   }
 
   return readResponseJsonWithTimeout<T>(response, controller, `${label} response`);
