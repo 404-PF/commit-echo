@@ -11,49 +11,52 @@ import {
 } from './request.js';
 import { buildEndpoint } from '../utils/url.js';
 
+function buildCohereRequestBody(params: ChatParams): Record<string, unknown> {
+  const { model, messages, temperature = DEFAULT_CHAT_TEMPERATURE, maxTokens = DEFAULT_CHAT_MAX_TOKENS } = params;
+  const { system, conversation } = splitSystemMessages(messages);
+
+  const chatHistory = conversation.slice(0, -1).map((m) => ({
+    role: m.role === 'user' ? 'USER' : 'CHATBOT',
+    message: m.content,
+  }));
+
+  const lastMessage = conversation.at(-1);
+
+  const body: Record<string, unknown> = {
+    model,
+    message: lastMessage?.content ?? '',
+    chat_history: chatHistory,
+    temperature,
+    max_tokens: maxTokens,
+  };
+
+  if (system !== undefined) {
+    body['preamble'] = system;
+  }
+
+  return body;
+}
+
+function postChatRequest(params: ChatParams): Promise<{ response: Response; controller: AbortController }> {
+  const { apiKey, baseUrl } = params;
+  return postProviderChatRequest({
+    url: buildEndpoint(baseUrl, '/chat'),
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: buildCohereRequestBody(params),
+    label: 'Cohere API request',
+    responseLabel: 'Cohere API response',
+    errorPrefix: 'Cohere API error',
+    signal: params.signal,
+  });
+}
+
 export class CohereProvider implements Provider {
   async complete(params: ChatParams): Promise<ChatResult> {
-    const {
-      model,
-      messages,
-      temperature = DEFAULT_CHAT_TEMPERATURE,
-      maxTokens = DEFAULT_CHAT_MAX_TOKENS,
-      apiKey,
-      baseUrl,
-    } = params;
-    const { system, conversation } = splitSystemMessages(messages);
-
-    const chatHistory = conversation.slice(0, -1).map((m) => ({
-      role: m.role === 'user' ? 'USER' : 'CHATBOT',
-      message: m.content,
-    }));
-
-    const lastMessage = conversation.at(-1);
-
-    const body: Record<string, unknown> = {
-      model,
-      message: lastMessage?.content ?? '',
-      chat_history: chatHistory,
-      temperature,
-      max_tokens: maxTokens,
-    };
-
-    if (system !== undefined) {
-      body['preamble'] = system;
-    }
-
-    const { response, controller } = await postProviderChatRequest({
-      url: buildEndpoint(baseUrl, '/chat'),
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body,
-      label: 'Cohere API request',
-      responseLabel: 'Cohere API response',
-      errorPrefix: 'Cohere API error',
-      signal: params.signal,
-    });
+    const { model } = params;
+    const { response, controller } = await postChatRequest(params);
 
     const data = await readResponseJsonWithTimeout<{
       text?: string;
