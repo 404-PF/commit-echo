@@ -25,6 +25,21 @@ for (const [provider, url, variable, model] of [
 ]) {
   const params = { model, messages, apiKey };
 
+  test(`${provider} rejects malformed catalog entries without exposing response details`, async (t) => {
+    const fetch = t.mock.method(globalThis, 'fetch');
+    for (const entry of [
+      null,
+      {},
+      { id: 42 },
+      { id: model, supported_endpoints: {} },
+      { id: model, supported_endpoints: '/v1/chat/completions' },
+      { id: model, supported_endpoints: ['/v1/chat/completions', null] },
+    ]) {
+      fetch.mock.mockImplementation(async () => Response.json({ data: [{ id: model }, entry] }));
+      await assert.rejects(fetchModels(provider, url, apiKey), { message: 'Invalid provider response.' });
+    }
+  });
+
   test(`${provider} lists chat models and authenticates chat and SSE at its own endpoint`, async (t) => {
     const requests = [];
     t.mock.method(globalThis, 'fetch', async (endpoint, init) => {

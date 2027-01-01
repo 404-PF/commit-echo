@@ -3,6 +3,13 @@ import { assertProviderEndpoint } from './registry.js';
 import { OpenAICompatibleProvider } from './openai-compatible.js';
 import { fetchModelsJson, ProviderError } from './request.js';
 
+function isModelEntry(entry: unknown): entry is { id: string; supported_endpoints?: string[] } {
+  if (!entry || typeof entry !== 'object' || !('id' in entry) || typeof entry.id !== 'string') return false;
+  if (!('supported_endpoints' in entry)) return true;
+  const endpoints = entry.supported_endpoints;
+  return Array.isArray(endpoints) && endpoints.every((path) => typeof path === 'string');
+}
+
 function checkResponse(value: string, key: string, model = false): void {
   if (typeof value !== 'string' || value.includes(key) || (model && /[\x00-\x1f\x7f-\x9f]/.test(value))) {
     throw new Error('Invalid provider response.');
@@ -40,16 +47,18 @@ export class FixedEndpointProvider extends OpenAICompatibleProvider {
   override async fetchModels(baseUrl: string, apiKey: string): Promise<string[]> {
     this.checkRequest(baseUrl, apiKey);
     try {
-      const result = await fetchModelsJson<{ data: { id: string; supported_endpoints?: string[] }[] }>(
+      const result = await fetchModelsJson<{ data: unknown }>(
         `${this.info.baseUrl}/models`,
         { Authorization: `Bearer ${apiKey}` },
         this.info.name,
       );
-      if (!Array.isArray(result?.data)) throw new Error('Invalid provider response.');
+      if (!Array.isArray(result?.data) || !result.data.every(isModelEntry)) {
+        throw new Error('Invalid provider response.');
+      }
       return result.data
         .filter((m) => !m.supported_endpoints || m.supported_endpoints.includes('/v1/chat/completions'))
         .map((m) => m.id)
-        .filter((id) => typeof id === 'string' && /^[a-z0-9._:/+-]+$/i.test(id) && !id.includes(apiKey))
+        .filter((id) => /^[a-z0-9._:/+-]+$/i.test(id) && !id.includes(apiKey))
         .sort((a, b) => a.localeCompare(b, 'en'));
     } catch (error) {
       safeError(error, apiKey);
