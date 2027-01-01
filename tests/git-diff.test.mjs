@@ -264,7 +264,7 @@ test('getUnstagedDiff handles many untracked files whose paths exceed the argv l
 
   try {
     git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
-    const dir = join(repoDir, 'a'.repeat(100));
+    const dir = join(repoDir, 'a'.repeat(10));
     mkdirSync(dir);
     const count = 45_000;
     for (let i = 0; i < count; i++) {

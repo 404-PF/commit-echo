@@ -440,8 +440,8 @@ function resolveRepoTopLevel(cwd: string): string {
   return runGitSync(['rev-parse', '--show-toplevel'], gitPipeOptions(cwd)).replace(/\n$/, '');
 }
 
-// Keeps each `git diff` argv well below the OS ARG_MAX limit.
-const PATHSPEC_CHUNK_BYTES = 64 * 1024;
+// Keeps each `git diff` argv well below the OS limit (ARG_MAX on POSIX, 32K chars for CreateProcess on Windows).
+const PATHSPEC_CHUNK_BYTES = process.platform === 'win32' ? 16 * 1024 : 64 * 1024;
 
 function chunkPathspecs(pathspecs: string[]): string[][] {
   const chunks: string[][] = [];
@@ -486,8 +486,12 @@ function getUntrackedDiff(repoRoot: string, cwd: string, prefix = ''): string {
       const options = gitDiffOptions(repoRoot, { GIT_INDEX_FILE: tempIndex });
       stageIntentToAddInTempIndex(repoRoot, pathspecs, options.env);
 
+      let totalBytes = 0;
       for (const chunk of chunkPathspecs(pathspecs)) {
-        parts.push(runGitSync(diffArgs({ globalArgs: ['--literal-pathspecs'], pathspecs: chunk, prefix }), options));
+        const part = runGitSync(diffArgs({ globalArgs: ['--literal-pathspecs'], pathspecs: chunk, prefix }), options);
+        totalBytes += Buffer.byteLength(part);
+        if (totalBytes > GIT_DIFF_MAX_BUFFER) throw oversizedDiffError('Unstaged');
+        parts.push(part);
       }
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
