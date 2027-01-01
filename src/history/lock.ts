@@ -33,12 +33,17 @@ function isRetryableHistoryLockError(error: unknown): boolean {
   return hasErrorCode(error, 'EBUSY');
 }
 
-async function unlinkIfExists(path: string): Promise<void> {
+async function ignoreMissingFile<T>(operation: () => Promise<T>): Promise<T | undefined> {
   try {
-    await unlink(path);
+    return await operation();
   } catch (error) {
     if (!hasErrorCode(error, 'ENOENT')) throw error;
+    return undefined;
   }
+}
+
+async function unlinkIfExists(path: string): Promise<void> {
+  await ignoreMissingFile(() => unlink(path));
 }
 
 function waitForHistoryLockRetry(): Promise<void> {
@@ -112,16 +117,13 @@ async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<
     // while we verify ownership. This closes the race where a stale takeover
     // unlinks and a new writer creates a new lock between our recheck and unlink.
     await rename(lockPath, releasePath);
-    try {
-      const content = await readFile(releasePath, 'utf-8');
-      if (content !== ownerToken) {
-        await restoreDetachedHistoryLock(releasePath, lockPath);
-        return false;
-      }
-      await unlinkIfExists(releasePath);
-    } catch (error) {
-      if (!hasErrorCode(error, 'ENOENT')) throw error;
+    const content = await ignoreMissingFile(() => readFile(releasePath, 'utf-8'));
+    if (content === undefined) return true;
+    if (content !== ownerToken) {
+      await restoreDetachedHistoryLock(releasePath, lockPath);
+      return false;
     }
+    await unlinkIfExists(releasePath);
     return true;
   } catch (error) {
     if (!hasErrorCode(error, 'ENOENT')) throw error;
@@ -130,12 +132,8 @@ async function removeHistoryLock(lockPath: string, ownerToken: string): Promise<
 }
 
 async function releaseHistoryLockTakeover(takeoverPath: string, claimToken: string): Promise<void> {
-  try {
-    const content = await readFile(takeoverPath, 'utf-8');
-    if (content === claimToken) await unlinkIfExists(takeoverPath);
-  } catch (error) {
-    if (!hasErrorCode(error, 'ENOENT')) throw error;
-  }
+  const content = await ignoreMissingFile(() => readFile(takeoverPath, 'utf-8'));
+  if (content === claimToken) await unlinkIfExists(takeoverPath);
 }
 
 async function hasHistoryLockTakeover(lockPath: string): Promise<boolean> {
@@ -185,8 +183,8 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
         // the owner releases and a new writer acquires between our check and unlink.
         const staleRemovalPath = `${lockPath}.stale-removal.${randomUUID()}`;
         await rename(lockPath, staleRemovalPath);
-        try {
-          const detachedSnapshot = await readHistoryLockSnapshot(staleRemovalPath);
+        const detachedSnapshot = await ignoreMissingFile(() => readHistoryLockSnapshot(staleRemovalPath));
+        if (detachedSnapshot !== undefined) {
           const stillStale = isHistoryLockStale(detachedSnapshot.mtimeMs, Date.now());
           if (detachedSnapshot.ownerToken === lockSnapshot.ownerToken && stillStale) {
             await unlinkIfExists(staleRemovalPath);
@@ -194,8 +192,6 @@ async function removeStaleHistoryLock(lockPath: string): Promise<void> {
             // The owner renewed or a new writer took the lock after our check — restore it.
             await restoreDetachedHistoryLock(staleRemovalPath, lockPath);
           }
-        } catch (error) {
-          if (!hasErrorCode(error, 'ENOENT')) throw error;
         }
       }
     } catch (error) {
