@@ -259,6 +259,30 @@ test('getUnstagedDiff includes untracked files', () => {
   }
 });
 
+test('getUnstagedDiff handles many untracked files whose paths exceed the argv limit', () => {
+  const repoDir = initRepo();
+
+  try {
+    git(['commit', '--allow-empty', '-m', 'initial commit'], repoDir);
+    const dir = join(repoDir, 'a'.repeat(100));
+    mkdirSync(dir);
+    const count = 45_000;
+    for (let i = 0; i < count; i++) {
+      writeFileSync(join(dir, `${String(i).padStart(6, '0')}-${'b'.repeat(95)}.txt`), `file ${i}\n`, 'utf-8');
+    }
+
+    withCwd(repoDir, () => {
+      const result = getUnstagedDiff();
+
+      assert.equal(result.hasChanges, true);
+      assert.equal(result.diff.match(/^diff --git /gm).length, count);
+      assert.ok(result.diff.includes(`+file ${count - 1}\n`));
+    });
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test('getUnstagedDiff includes root-level untracked files when run from a subdirectory', () => {
   const repoDir = initRepo();
 
