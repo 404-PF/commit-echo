@@ -271,11 +271,10 @@ async function stageCopyOfPath(
 
 async function withStagedPath(
   targetPath: string,
-  tempTag: string,
   write: (stagedPath: string) => Promise<void>,
   commit: (stagedPath: string) => Promise<void>,
 ): Promise<void> {
-  const stagedPath = `${targetPath}.tmp-${tempTag}${randomUUID()}`;
+  const stagedPath = `${targetPath}.tmp-${randomUUID()}`;
   try {
     await write(stagedPath);
     await commit(stagedPath);
@@ -291,7 +290,6 @@ async function backupHook(
 ): Promise<void> {
   await withStagedPath(
     backupPath,
-    '',
     (stagedPath) => stageCopyOfPath(hookPath, hookStats, stagedPath),
     (stagedPath) => rename(stagedPath, backupPath),
   );
@@ -300,7 +298,6 @@ async function backupHook(
 async function writeBackupOwner(ownerPath: string): Promise<void> {
   await withStagedPath(
     ownerPath,
-    '',
     (stagedPath) => writeFile(stagedPath, `${BACKUP_OWNER_MARKER}\n`, 'utf-8'),
     (stagedPath) => rename(stagedPath, ownerPath),
   );
@@ -341,7 +338,6 @@ async function restoreHookBackup(
 
   await withStagedPath(
     hookPath,
-    'restore-',
     (stagedPath) => stageCopyOfPath(backupPath, backupStats, stagedPath),
     (stagedPath) => replacePreparedPath(stagedPath, hookPath),
   );
@@ -379,7 +375,6 @@ async function restoreSnapshot(path: string, snapshot: PathSnapshot): Promise<vo
 
   await withStagedPath(
     path,
-    'rollback-',
     async (stagedPath) => {
       if (snapshot.kind === 'symlink') {
         await symlink(snapshot.target, stagedPath, 'file');
@@ -488,7 +483,6 @@ async function installManagedHook(hookName: string, cliPath: string): Promise<In
     const script = buildHookScript(hookName, cliPath, effectiveBackupStats ? state.backupPath : undefined);
     await withStagedPath(
       state.hookPath,
-      'install-',
       async (stagedPath) => {
         await writeFile(stagedPath, `${script}\n`, 'utf-8');
         await chmod(stagedPath, 0o755);
