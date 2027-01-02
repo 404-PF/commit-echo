@@ -15,6 +15,25 @@ import { batchCommand } from './commands/batch.js';
 import { completionCommand } from './commands/completion.js';
 import { getAvailableTemplateVars } from './llm/prompt.js';
 import { runHookByName } from './git/hook.js';
+import {
+  AUTO_DESCRIPTION,
+  COMMIT_DESCRIPTION,
+  CONFIG_JSON_DESCRIPTION,
+  DRY_RUN_DESCRIPTION,
+  HISTORY_JSON_DESCRIPTION,
+  INSTALL_HOOK_DESCRIPTION,
+  MAX_DIFF_SIZE_DESCRIPTION,
+  MODEL_DESCRIPTION,
+  NO_COLOR_DESCRIPTION,
+  NO_COMMIT_DESCRIPTION,
+  RECURSIVE_DESCRIPTION,
+  SHOW_DIFF_DESCRIPTION,
+  STREAM_DESCRIPTION,
+  SUGGEST_YES_DESCRIPTION,
+  UNINSTALL_HOOK_DESCRIPTION,
+  VERBOSE_DESCRIPTION,
+  YES_DESCRIPTION,
+} from './cli/descriptions.js';
 
 function isAutoAccept(opts: { yes?: boolean; auto?: boolean }): boolean {
   return Boolean(opts.yes || opts.auto);
@@ -50,9 +69,9 @@ try {
 
 const program = new Command();
 program
-  .option('-y, --yes', 'Automatically accept the first suggestion and commit without prompts')
-  .option('--auto', 'Alias for --yes')
-  .option('--no-color', 'Disable colored output');
+  .option('-y, --yes', YES_DESCRIPTION)
+  .option('--auto', AUTO_DESCRIPTION)
+  .option('--no-color', NO_COLOR_DESCRIPTION);
 
 program.name('commit-echo');
 if (pkg?.version) {
@@ -90,8 +109,8 @@ ${pc.dim('Custom prompt template variables:')}
 program
   .command('init')
   .description('Run interactive setup wizard to configure provider and model')
-  .option('--install-hook', 'Install commit-echo hooks (prepare-commit-msg and post-commit)')
-  .option('--uninstall-hook', 'Remove commit-echo hooks and restore previous hooks')
+  .option('--install-hook', INSTALL_HOOK_DESCRIPTION)
+  .option('--uninstall-hook', UNINSTALL_HOOK_DESCRIPTION)
   .action(async (options) => {
     await runCliCommand(() =>
       initCommand({
@@ -104,7 +123,7 @@ program
 const configCliCommand = program
   .command('config')
   .description('View current configuration')
-  .option('--json', 'Output the configuration as JSON')
+  .option('--json', CONFIG_JSON_DESCRIPTION)
   .action(async (options) => {
     await runCliCommand(() => configCommand({ json: Boolean(options.json) }), { json: Boolean(options.json) });
   });
@@ -125,16 +144,16 @@ configCliCommand
 program
   .command('suggest')
   .description('Generate commit suggestions (use --commit to create a commit)')
-  .option('--commit', 'Commit the selected suggestion', false)
-  .option('-y, --yes', 'Automatically select the first suggestion and skip prompts')
-  .option('-v, --verbose', 'Print diagnostic information about the suggestion request')
-  .option('-d, --show-diff', 'Print the diff content that will be sent to the LLM')
-  .option('-m, --model <model>', 'Override the configured LLM model for this invocation')
-  .option('--max-diff-size <n>', 'Override the configured maximum diff size for this invocation')
-  .option('--stream', 'Stream suggestions as they are generated (progressive output)')
-  .option('-n, --dry-run', 'Show the LLM input without generating suggestions')
-  .option('--no-commit', 'Deprecated alias; suggest already skips committing unless --commit is passed')
-  .option('--auto', 'Alias for --yes')
+  .option('--commit', COMMIT_DESCRIPTION, false)
+  .option('-y, --yes', SUGGEST_YES_DESCRIPTION)
+  .option('-v, --verbose', VERBOSE_DESCRIPTION)
+  .option('-d, --show-diff', SHOW_DIFF_DESCRIPTION)
+  .option('-m, --model <model>', MODEL_DESCRIPTION)
+  .option('--max-diff-size <n>', MAX_DIFF_SIZE_DESCRIPTION)
+  .option('--stream', STREAM_DESCRIPTION)
+  .option('-n, --dry-run', DRY_RUN_DESCRIPTION)
+  .option('--no-commit', NO_COMMIT_DESCRIPTION)
+  .option('--auto', AUTO_DESCRIPTION)
   .action(async (options, command) => {
     await runCliCommand(async () => {
       const globalAutoAccept = isAutoAccept(program.opts());
@@ -156,7 +175,7 @@ program
 program
   .command('history')
   .description('View learned style profile and recent commit history')
-  .option('--json', 'Output the style profile and recent commits as JSON')
+  .option('--json', HISTORY_JSON_DESCRIPTION)
   .action(async (options) => {
     await runCliCommand(() => historyCommand({ json: Boolean(options.json) }), { json: Boolean(options.json) });
   });
@@ -165,10 +184,10 @@ program
   .command('batch')
   .description('Process multiple git repositories in batch mode')
   .argument('[directory]', 'Directory to scan for git repositories')
-  .option('-r, --recursive', 'Recursively search subdirectories for git repos')
-  .option('-v, --verbose', 'Print diagnostic information about the suggestion request')
-  .option('-y, --yes', 'Automatically accept the first suggestion and commit without prompts')
-  .option('--auto', 'Alias for --yes')
+  .option('-r, --recursive', RECURSIVE_DESCRIPTION)
+  .option('-v, --verbose', VERBOSE_DESCRIPTION)
+  .option('-y, --yes', YES_DESCRIPTION)
+  .option('--auto', AUTO_DESCRIPTION)
   .action(async (directory, options) => {
     await runCliCommand(async () => {
       const globalAutoAccept = isAutoAccept(program.opts());
