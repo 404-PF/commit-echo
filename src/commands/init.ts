@@ -8,8 +8,10 @@ import {
   getProviderInfo,
   fetchModels,
 } from '../providers/index.js';
+import { assertProviderEndpoint, hasConflictingEndpoint } from '../providers/registry.js';
 import { trimTrailingSlashes } from '../utils/url.js';
 import {
+  BASE_URL_ENV_VAR,
   saveConfig,
   configExists,
   loadConfig,
@@ -44,6 +46,9 @@ export function getStoredApiKeyForProvider(
     return undefined;
   }
 
+  const info = getProviderInfo(selectedProvider);
+  if (info && hasConflictingEndpoint(info, storedConfig.baseUrl)) return undefined;
+
   if (selectedProvider === CUSTOM_PROVIDER_KEY) {
     if (typeof storedConfig.baseUrl !== 'string' || typeof selectedBaseUrl !== 'string') {
       return undefined;
@@ -61,10 +66,13 @@ export function getStoredApiKeyForProvider(
 }
 
 function pickExistingApiKey(
+  provider: string,
   storedKey: string | undefined,
   apiKeyEnv: string,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
+  const info = getProviderInfo(provider);
+  if (info?.fixedEndpoint) return storedKey || env[info.apiKeyEnv]?.trim() || '';
   return env['COMMIT_ECHO_API_KEY']?.trim() || storedKey || env[apiKeyEnv]?.trim() || '';
 }
 
@@ -75,7 +83,8 @@ export function getExistingApiKeyForProvider(
   apiKeyEnv: string,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  return pickExistingApiKey(getStoredApiKeyForProvider(provider, baseUrl, storedConfig), apiKeyEnv, env);
+  const storedKey = getStoredApiKeyForProvider(provider, baseUrl, storedConfig);
+  return pickExistingApiKey(provider, storedKey, apiKeyEnv, env);
 }
 
 function hasUninstallChanges(result: UninstalledCommitHooks): boolean {
@@ -178,6 +187,7 @@ async function promptProvider(existingConfig: Config | null): Promise<ProviderSe
     outro('Invalid provider selected.');
     return null;
   }
+  assertProviderEndpoint(info, envValue(BASE_URL_ENV_VAR));
   return { providerKey, baseUrl: info.baseUrl, apiKeyEnv: info.apiKeyEnv, needsApiKey: info.needsApiKey };
 }
 
@@ -213,12 +223,15 @@ async function promptApiKey(
   if (!provider.needsApiKey) return { effectiveKey: '', persistKey: undefined };
 
   const storedKey = getStoredApiKeyForProvider(provider.providerKey, provider.baseUrl, storedConfig);
-  const envKey = envValue('COMMIT_ECHO_API_KEY') ?? envValue(provider.apiKeyEnv) ?? '';
-  const existingKey = pickExistingApiKey(storedKey, provider.apiKeyEnv);
+  const existingKey = pickExistingApiKey(provider.providerKey, storedKey, provider.apiKeyEnv);
 
   const keyResult = await askOrCancel(password(buildApiKeyPrompt(existingKey, provider.apiKeyEnv)));
   if (keyResult === null) return null;
 
+  if (getProviderInfo(provider.providerKey)?.fixedEndpoint) {
+    return resolveApiKeySelection(keyResult.trim(), storedKey, existingKey);
+  }
+  const envKey = envValue('COMMIT_ECHO_API_KEY') ?? envValue(provider.apiKeyEnv) ?? '';
   return resolveApiKeySelection(keyResult, storedKey, envKey);
 }
 
@@ -449,7 +462,9 @@ async function collectConfig(
   const apiKeyResult = await promptApiKey(provider, storedConfig);
   if (apiKeyResult === null) return null;
 
-  const selectedModel = await promptModel(provider, apiKeyResult.effectiveKey, existingConfig);
+  const switching =
+    existingConfig?.provider !== provider.providerKey && getProviderInfo(provider.providerKey)?.fixedEndpoint;
+  const selectedModel = await promptModel(provider, apiKeyResult.effectiveKey, switching ? null : existingConfig);
   if (!selectedModel) return null;
 
   const limits = await promptHistoryLimits(existingConfig);

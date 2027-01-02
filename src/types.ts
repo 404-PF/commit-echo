@@ -49,6 +49,7 @@ export interface ProviderInfo {
   apiKeyEnv: string;
   website: string;
   needsApiKey: boolean;
+  fixedEndpoint?: boolean;
 }
 
 export interface ChatMessage {

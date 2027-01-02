@@ -1,4 +1,5 @@
 import type { ProviderInfo } from '../types.js';
+import { trimTrailingSlashes } from '../utils/url.js';
 
 export const CUSTOM_PROVIDER_KEY = '__custom__';
 export const CUSTOM_API_KEY_ENV = 'CUSTOM_API_KEY';
@@ -93,6 +94,24 @@ export const BUILTIN_PROVIDERS: ProviderInfo[] = [
     needsApiKey: true,
   },
   {
+    key: 'cheaper-inference',
+    name: 'Cheaper Inference',
+    baseUrl: 'https://api.cheaperinference.com/v1',
+    apiKeyEnv: 'CHEAPER_INFERENCE_API_KEY',
+    website: 'https://www.cheaperinference.com',
+    needsApiKey: true,
+    fixedEndpoint: true,
+  },
+  {
+    key: 'freeai',
+    name: 'FreeAI',
+    baseUrl: 'https://www.freeai.com/api/v1',
+    apiKeyEnv: 'FREEAI_API_KEY',
+    website: 'https://www.freeai.com',
+    needsApiKey: true,
+    fixedEndpoint: true,
+  },
+  {
     key: 'example',
     name: 'Example (no API key)',
     baseUrl: '',
@@ -104,4 +123,15 @@ export const BUILTIN_PROVIDERS: ProviderInfo[] = [
 
 export function getProviderInfo(key: string): ProviderInfo | undefined {
   return BUILTIN_PROVIDERS.find((p) => p.key === key);
+}
+
+export function hasConflictingEndpoint(info: ProviderInfo, baseUrl?: string): boolean {
+  const url = baseUrl?.trim();
+  return Boolean(info.fixedEndpoint && url && trimTrailingSlashes(url) !== info.baseUrl);
+}
+
+export function assertProviderEndpoint(info: ProviderInfo | undefined, baseUrl?: string): void {
+  if (info && hasConflictingEndpoint(info, baseUrl)) {
+    throw new Error(`${info.name} requires ${info.baseUrl}. Clear the base URL override or use a custom provider.`);
+  }
 }

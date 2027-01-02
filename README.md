@@ -139,7 +139,9 @@ If you want `git commit` to prefill the first suggestion automatically, run `com
 
 ### Environment Variable Overrides
 
-All scalar configuration options can be overridden with `COMMIT_ECHO_*` environment variables. Environment variables take precedence over values in `config.json`, which is useful for CI pipelines, testing, and switching between projects without editing the config file. (Prompt templates are not overridable via environment variables.)
+Scalar configuration options can be overridden with `COMMIT_ECHO_*` environment variables. Environment variables take precedence over values in `config.json`, which is useful for CI pipelines, testing, and switching between projects without editing the config file. (Prompt templates are not overridable via environment variables.)
+
+The `cheaper-inference` and `freeai` presets ignore `COMMIT_ECHO_API_KEY` and reject conflicting base URLs. They use a key entered for that preset in `commit-echo init` or its dedicated environment variable below.
 
 | Config Option | Environment Variable |
 |---|---|
@@ -214,7 +216,16 @@ Set the API key for the provider you plan to use before running the setup wizard
 | `ollama` | Ollama | `OLLAMA_API_KEY` | No / optional for local Ollama |
 | `together` | Together AI | `TOGETHER_API_KEY` | Yes |
 | `fireworks` | Fireworks AI | `FIREWORKS_API_KEY` | Yes |
+| `cheaper-inference` | Cheaper Inference | `CHEAPER_INFERENCE_API_KEY` | Yes |
+| `freeai` | FreeAI | `FREEAI_API_KEY` | Yes |
 | `example` | Example (no API key) | — | No |
+
+Select a preset in `commit-echo init` and choose a chat model. The wizard lists models and sends a small connection test when a key is available.
+
+- [Cheaper Inference](https://www.cheaperinference.com/api-reference) uses `https://api.cheaperinference.com/v1` and locks requests to the selected model (for example, `gpt-4.1-mini`). Requests can incur charges, including the connection test.
+- [FreeAI](https://www.freeai.com/docs) uses `https://www.freeai.com/api/v1`. The `auto/coding:free` route can select a different backend on each request. Temperature is omitted because backend support varies.
+
+Suggestions send your diff and prompt context, including commit style information, to the selected service. Review the input with `commit-echo suggest --dry-run` first. Some [FreeAI backends](https://www.freeai.com/privacy) may train on requests. Keep secrets and private code out of prompts.
 
 > **Note:** Ollama uses the local server at `http://localhost:11434/v1` and normally does not require an API key; the env var is only relevant if your local setup expects one.
 >

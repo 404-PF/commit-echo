@@ -35,6 +35,7 @@ export function resolveApiKey(config: Config): string {
   if (config.apiKey) return config.apiKey;
   const envVar = getApiKeyEnv(config);
   const fromEnv = envVar ? process.env[envVar] : undefined;
+  if (getProviderInfo(config.provider)?.fixedEndpoint) return fromEnv?.trim() ?? '';
   if (fromEnv) return fromEnv;
   return '';
 }
@@ -206,7 +207,8 @@ export async function testConnection(config: Config): Promise<string> {
     model: config.model,
     messages: [{ role: 'user', content: 'Reply with exactly the word "ok".' }],
     temperature: 0,
-    maxTokens: 10,
+    // FreeAI counts reasoning tokens against the response limit.
+    maxTokens: config.provider === 'freeai' ? DEFAULT_CHAT_MAX_TOKENS : 10,
     apiKey,
   });
 
