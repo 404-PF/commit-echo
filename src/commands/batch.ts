@@ -150,6 +150,14 @@ type RepoAnalysis =
   | { status: 'ready'; diff: string; suggestions: Suggestion[] }
   | { status: 'skipped' | 'failed'; message: string; logLine: string };
 
+function failedAnalysis(message: string, logPrefix = ''): RepoAnalysis {
+  return { status: 'failed', message, logLine: `    ${pc.red(`✖ ${logPrefix}${message}`)}\n` };
+}
+
+function gitCheckFailure(label: string, err: unknown): RepoAnalysis {
+  return failedAnalysis(`${label} check failed: ${getGitErrorDetail(err, String(err))}`);
+}
+
 /**
  * Check a repo for staged changes and generate suggestions. Prints verbose info when requested.
  * Non-ready outcomes return the line to print (including trailing spacing) so the caller controls output order.
@@ -167,8 +175,7 @@ async function analyzeRepo(
   try {
     stagedDiff = getStagedDiff(repoPath);
   } catch (err) {
-    const msg = `Staged diff check failed: ${getGitErrorDetail(err, String(err))}`;
-    return { status: 'failed', message: msg, logLine: `    ${pc.red(`✖ ${msg}`)}\n` };
+    return gitCheckFailure('Staged diff', err);
   }
 
   if (!stagedDiff.hasChanges) {
@@ -176,8 +183,7 @@ async function analyzeRepo(
     try {
       hasUnstaged = hasUnstagedChanges(repoPath);
     } catch (err) {
-      const msg = `Unstaged diff check failed: ${getGitErrorDetail(err, String(err))}`;
-      return { status: 'failed', message: msg, logLine: `    ${pc.red(`✖ ${msg}`)}\n` };
+      return gitCheckFailure('Unstaged diff', err);
     }
 
     if (!hasUnstaged) {
@@ -206,12 +212,7 @@ async function analyzeRepo(
     model = result.model;
     truncation = result.truncation;
   } catch (err) {
-    const msg = getErrorMessage(err);
-    return {
-      status: 'failed',
-      message: msg,
-      logLine: `    ${pc.red(`✖ Failed to generate suggestions: ${msg}`)}\n`,
-    };
+    return failedAnalysis(getErrorMessage(err), 'Failed to generate suggestions: ');
   }
 
   if (verbose) {
